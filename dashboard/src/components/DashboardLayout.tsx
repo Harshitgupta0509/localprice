@@ -41,8 +41,8 @@ export function DashboardLayout() {
       <div className="workspace-label">Developers</div>
       <nav>
         <a className="nav-link" href="/docs" target="_blank" rel="noreferrer"><span>≡</span>Documentation</a>
-        <a className="nav-link" href="/docs/guides/quick-start.md" target="_blank" rel="noreferrer"><span>⚡</span>API Quick Start</a>
-        <a className="nav-link" href="/docs/guides/node-sdk.md" target="_blank" rel="noreferrer"><span>⌗</span>Node.js SDK</a>
+        <a className="nav-link" href="/docs/#quickstart" target="_blank" rel="noreferrer"><span>⚡</span>API Quick Start</a>
+        <a className="nav-link" href="/docs/#node-sdk" target="_blank" rel="noreferrer"><span>⌗</span>Node.js SDK</a>
       </nav>
       {isPlatformAdmin && <nav><NavLink to="/owner" className="nav-link"><span>◈</span>Owner Console</NavLink></nav>}
       <div className="sidebar-foot"><div className="avatar">{user?.name.slice(0, 1).toUpperCase()}</div><div><strong>{user?.name}</strong><small>{user?.email}</small></div><button className="icon-button" title="Log out" onClick={() => void logout().then(() => navigate('/login'))}>↪</button></div>

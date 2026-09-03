@@ -12,10 +12,6 @@
       "destination": "/api"
     },
     {
-      "source": "/docs/:path*",
-      "destination": "/api"
-    },
-    {
       "source": "/v1/:path*",
       "destination": "/api"
     },

@@ -22,6 +22,11 @@ export default defineConfig({
           `${outputDirectory}/website`,
           { recursive: true },
         );
+        cpSync(
+          fileURLToPath(new URL('../website/docs', import.meta.url)),
+          `${outputDirectory}/docs`,
+          { recursive: true },
+        );
         cpSync(`${outputDirectory}/website/index.html`, `${outputDirectory}/index.html`);
       },
     },
