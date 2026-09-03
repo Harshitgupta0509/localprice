@@ -2,16 +2,24 @@ import { prisma } from '../lib/prisma.js';
 import { AppError } from '../utils/app-error.js';
 import { revokeApiKey } from './api-key.service.js';
 import { setAccess, setProjectAccess, setQuota } from './access-admin.service.js';
-import { getAdminAnalytics } from './analytics.service.js';
 import { getQuota } from './early-access.service.js';
 
 export const getPlatformOverview = async () => {
-  const [analytics, pendingOrganizations, restrictedOrganizations] = await Promise.all([
-    getAdminAnalytics(),
+  // The operator console needs a small, dependable operational summary. Keep it
+  // independent from optional analytics aggregation so an analytics query can
+  // never prevent an administrator from approving or disabling access.
+  const [organizations, pendingOrganizations, approvedOrganizations, restrictedOrganizations, activeProjects, activeKeys] = await Promise.all([
+    prisma.organization.count(),
     prisma.organization.count({ where: { accessStatus: 'PENDING' } }),
+    prisma.organization.count({ where: { accessStatus: 'APPROVED' } }),
     prisma.organization.count({ where: { accessStatus: { in: ['DISABLED', 'REVOKED'] } } }),
+    prisma.project.count({ where: { status: 'ACTIVE', disabledByAdmin: false } }),
+    prisma.apiKey.count({ where: { status: 'ACTIVE' } }),
   ]);
-  return { ...analytics, access: { pendingOrganizations, restrictedOrganizations } };
+  return {
+    adoption: { organizations, approvedOrganizations, activeProjects, activeKeys },
+    access: { pendingOrganizations, restrictedOrganizations },
+  };
 };
 
 export const listPlatformOrganizations = async (status?: 'PENDING' | 'APPROVED' | 'DISABLED' | 'REVOKED') => {
