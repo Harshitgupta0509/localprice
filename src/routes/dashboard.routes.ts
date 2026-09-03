@@ -19,6 +19,10 @@ import {
   projectParamsSchema,
   projectUpdateSchema,
   quoteHistoryQuerySchema,
+  platformAccessSchema,
+  platformOrganizationQuerySchema,
+  platformProjectAccessSchema,
+  platformQuotaSchema,
   signupSchema,
   usageQuerySchema,
 } from '../schemas/dashboard.schema.js';
@@ -27,6 +31,7 @@ import { enforceDashboardAuthRateLimit } from '../middleware/dashboard-auth-rate
 import { getAnalytics } from '../services/analytics.service.js';
 import { getQuota } from '../services/early-access.service.js';
 import { feedbackSchema, submitFeedback } from '../services/feedback.service.js';
+import { requirePlatformAdmin } from '../middleware/platform-admin.js';
 
 export const dashboardRouter = Router();
 
@@ -37,6 +42,15 @@ dashboardRouter.use(requireDashboardSession);
 dashboardRouter.get('/auth/session', asyncHandler(authController.currentSession));
 dashboardRouter.post('/auth/logout', requireCsrf, asyncHandler(authController.logout));
 dashboardRouter.get('/organizations', asyncHandler(dashboardController.listOrganizations));
+
+// Platform-owner routes remain separate from customer organization authorization.
+dashboardRouter.get('/admin/overview', requirePlatformAdmin, asyncHandler(dashboardController.platformOverview));
+dashboardRouter.get('/admin/organizations', requirePlatformAdmin, validate(platformOrganizationQuerySchema, 'query'), asyncHandler(dashboardController.platformOrganizations));
+dashboardRouter.post('/admin/organizations/:organizationId/access', requirePlatformAdmin, requireCsrf, validate(organizationParamsSchema, 'params'), validate(platformAccessSchema, 'body'), asyncHandler(dashboardController.platformOrganizationAccess));
+dashboardRouter.patch('/admin/organizations/:organizationId/quota', requirePlatformAdmin, requireCsrf, validate(organizationParamsSchema, 'params'), validate(platformQuotaSchema, 'body'), asyncHandler(dashboardController.platformOrganizationQuota));
+dashboardRouter.post('/admin/organizations/:organizationId/projects/:projectId/access', requirePlatformAdmin, requireCsrf, validate(projectParamsSchema, 'params'), validate(platformProjectAccessSchema, 'body'), asyncHandler(dashboardController.platformProjectAccess));
+dashboardRouter.patch('/admin/organizations/:organizationId/projects/:projectId/quota', requirePlatformAdmin, requireCsrf, validate(projectParamsSchema, 'params'), validate(platformQuotaSchema, 'body'), asyncHandler(dashboardController.platformProjectQuota));
+dashboardRouter.post('/admin/organizations/:organizationId/projects/:projectId/api-keys/:apiKeyId/revoke', requirePlatformAdmin, requireCsrf, validate(apiKeyParamsSchema, 'params'), asyncHandler(dashboardController.platformApiKeyRevoke));
 
 const organizationRead = [validate(organizationParamsSchema, 'params'), requireOrganizationRole()] as const;
 const organizationWrite = [validate(organizationParamsSchema, 'params'), requireOrganizationRole('OWNER', 'ADMIN'), requireCsrf] as const;

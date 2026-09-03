@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { env } from '../config/env.js';
+import { env, isPlatformAdminEmail } from '../config/env.js';
 import {
   createOpaqueToken,
   hashOpaqueToken,
@@ -44,6 +44,7 @@ const authResponse = async (user: { id: string; email: string; name: string }, c
   const memberships = await membershipsForUser(user.id);
   return {
     user: publicUser(user),
+    isPlatformAdmin: isPlatformAdminEmail(user.email),
     memberships: memberships.map(({ role, organization }) => ({ role, organization })),
     csrfToken,
   };

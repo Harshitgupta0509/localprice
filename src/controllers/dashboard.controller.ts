@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import type { PricingRulesInput } from '../schemas/dashboard.schema.js';
 import * as dashboardService from '../services/dashboard.service.js';
 import { getAnalytics } from '../services/analytics.service.js';
+import * as platformAdmin from '../services/platform-admin.service.js';
 
 export const listOrganizations: RequestHandler = async (request, response) => {
   response.json({ data: await dashboardService.listOrganizations(request.dashboardAuth.userId) });
@@ -121,3 +122,12 @@ export const updateMemberRole: RequestHandler = async (request, response) => {
     request.dashboardOrganization.organizationId, request.params.userId as string, request.body.role, request.dashboardAuth.userId,
   ) });
 };
+
+const platformOperator = (request: Parameters<RequestHandler>[0]) => request.dashboardAuth.email;
+export const platformOverview: RequestHandler = async (_request, response) => { response.json({ data: await platformAdmin.getPlatformOverview() }); };
+export const platformOrganizations: RequestHandler = async (request, response) => { response.json({ data: await platformAdmin.listPlatformOrganizations(request.query.status as 'PENDING' | 'APPROVED' | 'DISABLED' | 'REVOKED' | undefined) }); };
+export const platformOrganizationAccess: RequestHandler = async (request, response) => { response.json({ data: await platformAdmin.changeOrganizationAccess(request.params.organizationId as string, request.body.status, platformOperator(request)) }); };
+export const platformOrganizationQuota: RequestHandler = async (request, response) => { response.json({ data: await platformAdmin.changeOrganizationQuota(request.params.organizationId as string, request.body.monthlyRequestLimit, platformOperator(request)) }); };
+export const platformProjectAccess: RequestHandler = async (request, response) => { response.json({ data: await platformAdmin.changeProjectAccess(request.params.projectId as string, request.body.status, platformOperator(request)) }); };
+export const platformProjectQuota: RequestHandler = async (request, response) => { response.json({ data: await platformAdmin.changeProjectQuota(request.params.organizationId as string, request.params.projectId as string, request.body.monthlyRequestLimit, platformOperator(request)) }); };
+export const platformApiKeyRevoke: RequestHandler = async (request, response) => { response.json({ data: await platformAdmin.revokePlatformApiKey(request.params.organizationId as string, request.params.projectId as string, request.params.apiKeyId as string, platformOperator(request)) }); };

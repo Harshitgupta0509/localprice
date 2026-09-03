@@ -22,6 +22,7 @@ const envSchema = z.object({
   DASHBOARD_SESSION_COOKIE_NAME: z.string().regex(/^[A-Za-z0-9_-]+$/).default('localprice_session'),
   DASHBOARD_AUTH_RATE_LIMIT_REQUESTS: z.coerce.number().int().min(1).max(1_000).default(10),
   DASHBOARD_AUTH_RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().min(60).max(86_400).default(300),
+  PLATFORM_ADMIN_EMAILS: z.string().default('').transform((value) => [...new Set(value.split(',').map((email) => email.trim().toLowerCase()).filter(Boolean))]),
   API_DOCS_ENABLED: z.enum(['true', 'false']).optional().transform((value) => value === undefined ? undefined : value === 'true'),
   TRUST_PROXY: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   QUOTE_TTL_MINUTES: z.coerce.number().int().min(1).max(1_440).default(30),
@@ -44,3 +45,4 @@ if (!result.success) {
 export const env = result.data;
 
 export const apiDocsEnabled = env.API_DOCS_ENABLED ?? env.NODE_ENV !== 'production';
+export const isPlatformAdminEmail = (email: string): boolean => env.PLATFORM_ADMIN_EMAILS.includes(email.trim().toLowerCase());

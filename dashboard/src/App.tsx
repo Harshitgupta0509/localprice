@@ -10,13 +10,15 @@ import { QuotesPage } from './pages/QuotesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UsagePage } from './pages/UsagePage';
 import { FeedbackPage } from './pages/FeedbackPage';
+import { OwnerConsolePage } from './pages/OwnerConsolePage';
 
 export function App() {
-  const { user, loading } = useAuth();
+  const { user, loading, isPlatformAdmin } = useAuth();
   if (loading) return <div className="center-screen"><div className="loader" />Loading LocalPrice…</div>;
   return <Routes>
     <Route path="/login" element={user ? <Navigate to="/" /> : <AuthPage mode="login" />} />
     <Route path="/signup" element={user ? <Navigate to="/" /> : <AuthPage mode="signup" />} />
+    <Route path="/owner" element={user && isPlatformAdmin ? <OwnerConsolePage /> : <Navigate to="/" replace />} />
     <Route element={user ? <DashboardLayout /> : <Navigate to="/login" replace />}>
       <Route index element={<OverviewPage />} />
       <Route path="projects" element={<ProjectsPage />} />

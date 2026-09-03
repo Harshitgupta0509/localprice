@@ -18,6 +18,7 @@ process.env.DASHBOARD_SESSION_TTL_HOURS = '168';
 process.env.DASHBOARD_SESSION_COOKIE_NAME = 'localprice_session';
 process.env.DASHBOARD_AUTH_RATE_LIMIT_REQUESTS = '10';
 process.env.DASHBOARD_AUTH_RATE_LIMIT_WINDOW_SECONDS = '300';
+process.env.PLATFORM_ADMIN_EMAILS = 'owner@example.com';
 process.env.API_DOCS_ENABLED = 'true';
 process.env.BILLING_PROVIDER_SECRET_KEY = '';
 process.env.BILLING_WEBHOOK_SECRET = '';

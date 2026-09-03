@@ -52,6 +52,10 @@ export const usageQuerySchema = z.object({
   projectId: z.uuid().optional(),
   month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
 });
+export const platformOrganizationQuerySchema = z.object({ status: z.enum(['PENDING', 'APPROVED', 'DISABLED', 'REVOKED']).optional() });
+export const platformAccessSchema = z.strictObject({ status: z.enum(['APPROVED', 'DISABLED', 'REVOKED']) });
+export const platformQuotaSchema = z.strictObject({ monthlyRequestLimit: z.number().int().min(0).max(10_000_000) });
+export const platformProjectAccessSchema = z.strictObject({ status: z.enum(['ACTIVE', 'ARCHIVED']) });
 
 export type SignupInput = z.infer<typeof signupSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

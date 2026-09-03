@@ -18,7 +18,7 @@ const links = [
 ];
 
 export function DashboardLayout() {
-  const { user, organizations, logout } = useAuth();
+  const { user, organizations, logout, isPlatformAdmin } = useAuth();
   const navigate = useNavigate();
   const stored = localStorage.getItem('localprice_organization');
   const [organizationId, setOrganizationId] = useState(stored ?? organizations[0]?.id ?? '');
@@ -44,6 +44,7 @@ export function DashboardLayout() {
         <a className="nav-link" href="/docs/guides/quick-start.md" target="_blank" rel="noreferrer"><span>⚡</span>API Quick Start</a>
         <a className="nav-link" href="/docs/guides/node-sdk.md" target="_blank" rel="noreferrer"><span>⌗</span>Node.js SDK</a>
       </nav>
+      {isPlatformAdmin && <nav><NavLink to="/owner" className="nav-link"><span>◈</span>Owner Console</NavLink></nav>}
       <div className="sidebar-foot"><div className="avatar">{user?.name.slice(0, 1).toUpperCase()}</div><div><strong>{user?.name}</strong><small>{user?.email}</small></div><button className="icon-button" title="Log out" onClick={() => void logout().then(() => navigate('/login'))}>↪</button></div>
     </aside>
     <main className="main"><DashboardContext.Provider value={context}>{organization.accessStatus !== 'APPROVED' && <div className="notice" role="status"><strong>Early Access: {organization.accessStatus}</strong><p>You can configure your workspace, but API keys cannot be created or used until a LocalPrice administrator approves access.</p></div>}<Outlet /></DashboardContext.Provider></main>
