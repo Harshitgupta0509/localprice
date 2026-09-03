@@ -20,32 +20,28 @@
       "destination": "/api"
     },
     {
-      "source": "/",
-      "destination": "/website/index.html"
-    },
-    {
       "source": "/login",
-      "destination": "/index.html"
+      "destination": "/dashboard/index.html"
     },
     {
       "source": "/signup",
-      "destination": "/index.html"
+      "destination": "/dashboard/index.html"
     },
     {
       "source": "/app/:path*",
-      "destination": "/index.html"
+      "destination": "/dashboard/index.html"
     },
     {
       "source": "/app",
-      "destination": "/index.html"
+      "destination": "/dashboard/index.html"
     },
     {
       "source": "/owner/:path*",
-      "destination": "/index.html"
+      "destination": "/dashboard/index.html"
     },
     {
       "source": "/owner",
-      "destination": "/index.html"
+      "destination": "/dashboard/index.html"
     }
   ]
 }

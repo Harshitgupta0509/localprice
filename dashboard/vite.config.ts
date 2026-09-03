@@ -1,5 +1,5 @@
 import { fileURLToPath, URL } from 'node:url';
-import { cpSync } from 'node:fs';
+import { cpSync, mkdirSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
@@ -10,11 +10,19 @@ export default defineConfig({
     {
       name: 'localprice-landing-output',
       closeBundle() {
+        const outputDirectory = fileURLToPath(new URL('../dist-dashboard', import.meta.url));
+
+        // Vercel gives a physical /index.html precedence over a root rewrite.
+        // Keep the SPA document under /dashboard and make the marketing site the
+        // actual root document, so each part of LocalPrice has a stable URL.
+        mkdirSync(`${outputDirectory}/dashboard`, { recursive: true });
+        cpSync(`${outputDirectory}/index.html`, `${outputDirectory}/dashboard/index.html`);
         cpSync(
           fileURLToPath(new URL('../website', import.meta.url)),
-          fileURLToPath(new URL('../dist-dashboard/website', import.meta.url)),
+          `${outputDirectory}/website`,
           { recursive: true },
         );
+        cpSync(`${outputDirectory}/website/index.html`, `${outputDirectory}/index.html`);
       },
     },
   ],
