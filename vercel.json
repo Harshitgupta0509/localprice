@@ -20,7 +20,31 @@
       "destination": "/api"
     },
     {
-      "source": "/(.*)",
+      "source": "/",
+      "destination": "/website/index.html"
+    },
+    {
+      "source": "/login",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/signup",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/app/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/app",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/owner/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/owner",
       "destination": "/index.html"
     }
   ]

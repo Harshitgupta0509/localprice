@@ -12,7 +12,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     const data = Object.fromEntries(new FormData(event.currentTarget));
     try {
       await api(`/auth/${mode}`, { method: 'POST', body: JSON.stringify(data) });
-      await refresh(); navigate('/');
+      await refresh(); navigate('/app');
     } catch (cause) { setError(cause instanceof DashboardApiError ? cause.message : 'Unable to continue.'); }
     finally { setBusy(false); }
   };

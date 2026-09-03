@@ -13,8 +13,8 @@ export const useDashboard = () => {
 };
 
 const links = [
-  ['/', 'Overview', '⌂'], ['/projects', 'Projects', '▦'], ['/api-keys', 'API Keys', '⌘'],
-  ['/pricing-rules', 'Pricing Rules', '◇'], ['/quotes', 'Quotes', '◎'], ['/usage', 'Usage & Analytics', '↗'], ['/feedback', 'Feedback', '◇'], ['/settings', 'Settings', '⚙'],
+  ['/app', 'Overview', '⌂'], ['/app/projects', 'Projects', '▦'], ['/app/api-keys', 'API Keys', '⌘'],
+  ['/app/pricing-rules', 'Pricing Rules', '◇'], ['/app/quotes', 'Quotes', '◎'], ['/app/usage', 'Usage & Analytics', '↗'], ['/app/feedback', 'Feedback', '◇'], ['/app/settings', 'Settings', '⚙'],
 ];
 
 export function DashboardLayout() {
