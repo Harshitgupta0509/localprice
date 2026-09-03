@@ -1,0 +1,63 @@
+{
+  "name": "localprice-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Regional pricing API foundation for LocalPrice",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "dashboard:dev": "vite --config dashboard/vite.config.ts",
+    "dashboard:typecheck": "tsc -p dashboard/tsconfig.json",
+    "dashboard:build": "vite build --config dashboard/vite.config.ts",
+    "sdk:build": "tsc -p packages/node/tsconfig.json",
+    "sdk:test": "vitest run packages/node/test",
+    "sdk:pack": "npm pack --dry-run ./packages/node",
+    "demo:build": "npm run sdk:build && npm run build --prefix examples/acme-ai",
+    "demo:dev": "npm run dev --prefix examples/acme-ai",
+    "smoke": "tsx scripts/smoke-test.ts",
+    "verify:fx:frankfurter": "tsx scripts/verify-frankfurter.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/src/server.js",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "admin": "tsx scripts/admin.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.16.2",
+    "cors": "^2.8.6",
+    "decimal.js": "^10.6.0",
+    "dotenv": "^17.2.2",
+    "express": "^5.1.0",
+    "helmet": "^8.3.0",
+    "pino": "^9.9.4",
+    "pino-http": "^10.5.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-router-dom": "^7.18.3",
+    "redis": "^6.2.1",
+    "swagger-ui-express": "^5.0.1",
+    "yaml": "^2.9.0",
+    "zod": "^4.1.11"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.3",
+    "@types/node": "^24.5.2",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.5",
+    "@types/supertest": "^6.0.3",
+    "@types/swagger-ui-express": "^4.1.8",
+    "@vitejs/plugin-react": "^5.1.1",
+    "prisma": "^6.16.2",
+    "supertest": "^7.1.4",
+    "tsx": "^4.20.5",
+    "typescript": "^5.9.2",
+    "vite": "^7.3.6",
+    "vitest": "^3.2.4"
+  }
+}

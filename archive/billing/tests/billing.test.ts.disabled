@@ -1,0 +1,127 @@
+import type { BillingUsagePeriod, Subscription } from '@prisma/client';
+import Stripe from 'stripe';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PLAN_DEFINITIONS, calculateOverage } from '../src/config/plans.js';
+import { resolveBillingPolicy } from '../src/services/billing-policy.service.js';
+import { BillingUsageEnforcer, summarizeBillingUsage, type BillingUsageStore } from '../src/services/billing-usage.service.js';
+import { StripeBillingProvider } from '../src/services/billing/stripe.provider.js';
+import type { AuthContext } from '../src/types/auth-context.js';
+
+const auth = (apiMode: 'TEST' | 'LIVE', organizationId = '10000000-0000-4000-8000-000000000001'): AuthContext => ({
+  apiKeyId: '30000000-0000-4000-8000-000000000001',
+  projectId: '20000000-0000-4000-8000-000000000001', organizationId, apiMode,
+});
+const now = new Date('2026-08-31T12:00:00.000Z');
+const subscription = (values: Partial<Subscription> = {}): Subscription => ({
+  id: '40000000-0000-4000-8000-000000000001', organizationId: auth('LIVE').organizationId,
+  plan: 'STARTER', scheduledPlan: null, status: 'ACTIVE', billingProvider: 'STRIPE',
+  providerCustomerId: 'cus_test', providerSubscriptionId: 'sub_test',
+  currentPeriodStart: new Date('2026-08-15T00:00:00.000Z'), currentPeriodEnd: new Date('2026-09-15T00:00:00.000Z'),
+  cancelAtPeriodEnd: false, overageEnabled: true, customIncludedRequests: null, pastDueSince: null,
+  createdAt: now, updatedAt: now, ...values,
+});
+
+describe('central plan and overage configuration', () => {
+  it.each([
+    ['SANDBOX', 0, 1_000], ['STARTER', 1_900, 10_000], ['GROWTH', 4_900, 50_000], ['BUSINESS', 14_900, 250_000],
+  ] as const)('defines %s centrally', (plan, price, limit) => {
+    expect(PLAN_DEFINITIONS[plan]).toMatchObject({ monthlyPriceCents: price, includedRequests: limit });
+  });
+  it('rounds each started overage block upward', () => {
+    expect(calculateOverage(63_400, 50_000)).toEqual({ overageRequests: 13_400, billableUnits: 14, estimatedCostCents: 1_050 });
+    expect(calculateOverage(50_000, 50_000).billableUnits).toBe(0);
+    expect(calculateOverage(50_001, 50_000).billableUnits).toBe(1);
+    expect(calculateOverage(50_999, 50_000).billableUnits).toBe(1);
+    expect(calculateOverage(51_000, 50_000).billableUnits).toBe(1);
+    expect(calculateOverage(51_001, 50_000).billableUnits).toBe(2);
+  });
+  it('reports threshold transitions', () => {
+    expect(summarizeBillingUsage({ consumedRequests: 500, includedRequests: 1_000 }).threshold).toBe('FIFTY_PERCENT');
+    expect(summarizeBillingUsage({ consumedRequests: 800, includedRequests: 1_000 }).threshold).toBe('EIGHTY_PERCENT');
+    expect(summarizeBillingUsage({ consumedRequests: 1_001, includedRequests: 1_000 }).threshold).toBe('OVERAGE_STARTED');
+  });
+});
+
+describe('subscription policies', () => {
+  it('blocks LIVE usage without a paid subscription', async () => {
+    await expect(resolveBillingPolicy(auth('LIVE'), now, null)).rejects.toMatchObject({
+      code: 'SUBSCRIPTION_REQUIRED', statusCode: 402,
+    });
+    await expect(resolveBillingPolicy(auth('LIVE'), now, subscription({
+      plan: 'SANDBOX', billingProvider: 'MANUAL', providerCustomerId: null, providerSubscriptionId: null,
+    }))).rejects.toMatchObject({ code: 'SUBSCRIPTION_REQUIRED', statusCode: 402 });
+  });
+
+  it.each([
+    ['STARTER', 10_000], ['GROWTH', 50_000], ['BUSINESS', 250_000],
+  ] as const)('allows active %s LIVE usage', async (plan, includedRequests) => {
+    const policy = await resolveBillingPolicy(auth('LIVE'), now, subscription({ plan }));
+    expect(policy).toMatchObject({ plan, includedRequests, allowsOverage: true, mode: 'LIVE' });
+  });
+  it('keeps TEST requests on an independent sandbox period', async () => {
+    const policy = await resolveBillingPolicy(auth('TEST'), now, subscription({ plan: 'BUSINESS' }));
+    expect(policy).toMatchObject({ plan: 'SANDBOX', includedRequests: 1_000, allowsOverage: false, mode: 'TEST' });
+    expect(policy.periodStart.toISOString()).toBe('2026-08-01T00:00:00.000Z');
+  });
+  it('allows past-due LIVE traffic during the grace period and blocks it after', async () => {
+    await expect(resolveBillingPolicy(auth('LIVE'), now, subscription({ status: 'PAST_DUE', pastDueSince: new Date('2026-08-30') }))).resolves.toBeDefined();
+    await expect(resolveBillingPolicy(auth('LIVE'), now, subscription({ status: 'PAST_DUE', pastDueSince: new Date('2026-08-01') }))).rejects.toMatchObject({ code: 'SUBSCRIPTION_PAST_DUE', statusCode: 402 });
+  });
+  it('allows canceled service to its paid period end and blocks afterward', async () => {
+    await expect(resolveBillingPolicy(auth('LIVE'), now, subscription({ status: 'CANCELED', cancelAtPeriodEnd: true }))).resolves.toBeDefined();
+    await expect(resolveBillingPolicy(auth('LIVE'), new Date('2026-09-16'), subscription({ status: 'CANCELED', cancelAtPeriodEnd: true }))).rejects.toMatchObject({ code: 'SUBSCRIPTION_INACTIVE' });
+  });
+  it('blocks incomplete LIVE service while TEST remains available', async () => {
+    await expect(resolveBillingPolicy(auth('LIVE'), now, subscription({ status: 'INCOMPLETE' }))).rejects.toMatchObject({ code: 'SUBSCRIPTION_INACTIVE' });
+    await expect(resolveBillingPolicy(auth('TEST'), now, subscription({ status: 'INCOMPLETE' }))).resolves.toMatchObject({ mode: 'TEST' });
+  });
+});
+
+class MemoryUsageStore implements BillingUsageStore {
+  records = new Map<string, BillingUsagePeriod>();
+  async ensurePeriod(policy: Awaited<ReturnType<typeof resolveBillingPolicy>>) {
+    const key = `${policy.organizationId}:${policy.mode}:${policy.periodStart.toISOString()}`;
+    const record = this.records.get(key) ?? { id: key, organizationId: policy.organizationId, subscriptionId: policy.subscriptionId, mode: policy.mode, periodStart: policy.periodStart, periodEnd: policy.periodEnd, includedRequests: policy.includedRequests, consumedRequests: 0, reservedRequests: 0, overageRequests: 0, createdAt: now, updatedAt: now };
+    this.records.set(key, record); return record;
+  }
+  async reserve(id: string, enforceLimit: boolean) { const value = this.records.get(id)!; if (enforceLimit && value.consumedRequests + value.reservedRequests >= value.includedRequests) return false; value.reservedRequests++; return true; }
+  async complete(id: string) { const value = this.records.get(id)!; value.reservedRequests--; value.consumedRequests++; value.overageRequests = Math.max(0, value.consumedRequests - value.includedRequests); }
+  async release(id: string) { const value = this.records.get(id)!; value.reservedRequests = Math.max(0, value.reservedRequests - 1); }
+}
+
+describe('durable usage enforcement semantics', () => {
+  it('increments only after a successful billable operation and releases failures', async () => {
+    const store = new MemoryUsageStore(); const resolver = async () => ({ organizationId: 'org', subscriptionId: null, mode: 'TEST' as const, plan: 'SANDBOX' as const, periodStart: now, periodEnd: new Date('2026-09-01'), includedRequests: 2, allowsOverage: false }); const enforcer = new BillingUsageEnforcer(store, resolver);
+    await expect(enforcer.execute(auth('TEST'), async () => 'ok')).resolves.toBe('ok');
+    await expect(enforcer.execute(auth('TEST'), async () => { throw new Error('no'); })).rejects.toThrow('no');
+    expect([...store.records.values()][0]).toMatchObject({ consumedRequests: 1, reservedRequests: 0 });
+  });
+  it('blocks sandbox at its limit without running the operation', async () => {
+    const store = new MemoryUsageStore(); const operation = vi.fn(async () => 'ok'); const resolver = async () => ({ organizationId: 'org', subscriptionId: null, mode: 'TEST' as const, plan: 'SANDBOX' as const, periodStart: now, periodEnd: new Date('2026-09-01'), includedRequests: 1, allowsOverage: false }); const enforcer = new BillingUsageEnforcer(store, resolver);
+    await enforcer.execute(auth('TEST'), operation);
+    await expect(enforcer.execute(auth('TEST'), operation)).rejects.toMatchObject({ code: 'PLAN_LIMIT_REACHED' });
+    expect(operation).toHaveBeenCalledTimes(1);
+  });
+  it('lets paid traffic continue into overage', async () => {
+    const store = new MemoryUsageStore(); const resolver = async () => ({ organizationId: 'org', subscriptionId: 'sub', mode: 'LIVE' as const, plan: 'STARTER' as const, periodStart: now, periodEnd: new Date('2026-09-01'), includedRequests: 1, allowsOverage: true }); const enforcer = new BillingUsageEnforcer(store, resolver);
+    await enforcer.execute(auth('LIVE'), async () => 'one'); await enforcer.execute(auth('LIVE'), async () => 'two');
+    expect([...store.records.values()][0]).toMatchObject({ consumedRequests: 2, overageRequests: 1 });
+  });
+  it('isolates organizations, modes, and new billing periods', async () => {
+    const store = new MemoryUsageStore(); let period = now; const resolver = async (context: AuthContext) => ({ organizationId: context.organizationId, subscriptionId: null, mode: context.apiMode, plan: 'SANDBOX' as const, periodStart: period, periodEnd: new Date(period.getTime() + 86_400_000), includedRequests: 5, allowsOverage: false }); const enforcer = new BillingUsageEnforcer(store, resolver);
+    await enforcer.execute(auth('TEST', 'org-a'), async () => 1); await enforcer.execute(auth('LIVE', 'org-a'), async () => 1); await enforcer.execute(auth('TEST', 'org-b'), async () => 1); period = new Date('2026-09-01'); await enforcer.execute(auth('TEST', 'org-a'), async () => 1);
+    expect(store.records.size).toBe(4); expect([...store.records.values()].every((value) => value.consumedRequests === 1)).toBe(true);
+  });
+});
+
+describe('Stripe webhook signatures', () => {
+  const secret = 'whsec_localprice_test';
+  const payload = JSON.stringify({ id: 'evt_test', object: 'event', type: 'invoice.paid', data: { object: { customer: 'cus_test', parent: { subscription_details: { subscription: 'sub_test' } } } } });
+  it('accepts a valid provider signature', () => {
+    const stripe = new Stripe('sk_test_localprice'); const header = stripe.webhooks.generateTestHeaderString({ payload, secret });
+    expect(new StripeBillingProvider('sk_test_localprice', secret).verifyWebhook(Buffer.from(payload), header)).toMatchObject({ id: 'evt_test', type: 'invoice.paid', providerSubscriptionId: 'sub_test' });
+  });
+  it('rejects an invalid provider signature', () => {
+    expect(() => new StripeBillingProvider('sk_test_localprice', secret).verifyWebhook(Buffer.from(payload), 'bad')).toThrow(expect.objectContaining({ code: 'BILLING_WEBHOOK_INVALID' }));
+  });
+});

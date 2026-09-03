@@ -1,0 +1,156 @@
+import { describe, expect, it, vi } from 'vitest';
+import { IdempotencyCoordinator, idempotencyRedisKey } from '../src/services/idempotency.service.js';
+import type { IdempotencyStore } from '../src/services/idempotency.service.js';
+import type { AuthContext } from '../src/types/auth-context.js';
+
+class MemoryIdempotencyStore implements IdempotencyStore {
+  readonly values = new Map<string, string>();
+  unavailable = false;
+
+  async acquire(key: string, value: string): Promise<boolean> {
+    if (this.unavailable) throw new Error('redis unavailable');
+    if (this.values.has(key)) return false;
+    this.values.set(key, value);
+    return true;
+  }
+
+  async get(key: string): Promise<string | null> {
+    if (this.unavailable) throw new Error('redis unavailable');
+    return this.values.get(key) ?? null;
+  }
+
+  async complete(key: string, token: string, value: string): Promise<boolean> {
+    const current = this.values.get(key);
+    if (!current || JSON.parse(current).token !== token) return false;
+    this.values.set(key, value);
+    return true;
+  }
+
+  async release(key: string, token: string): Promise<void> {
+    const current = this.values.get(key);
+    if (current && JSON.parse(current).token === token) this.values.delete(key);
+  }
+}
+
+const auth = (projectId: string, apiMode: 'TEST' | 'LIVE' = 'TEST'): AuthContext => ({
+  organizationId: '10000000-0000-4000-8000-000000000001',
+  projectId,
+  apiKeyId: '30000000-0000-4000-8000-000000000001',
+  apiMode,
+});
+
+const PROJECT_A = '20000000-0000-4000-8000-000000000001';
+const PROJECT_B = '20000000-0000-4000-8000-000000000002';
+
+describe('idempotency coordinator', () => {
+  it('scopes Redis keys by project and mode without exposing the raw client key', () => {
+    const key = idempotencyRedisKey(auth(PROJECT_A), 'checkout-secret-123');
+    expect(key).toMatch(`idem:${PROJECT_A}:TEST:quote:`);
+    expect(key).not.toContain('checkout-secret-123');
+    expect(idempotencyRedisKey(auth(PROJECT_A, 'LIVE'), 'same')).not.toBe(idempotencyRedisKey(auth(PROJECT_A), 'same'));
+    expect(idempotencyRedisKey(auth(PROJECT_B), 'same')).not.toBe(idempotencyRedisKey(auth(PROJECT_A), 'same'));
+  });
+
+  it('replays the original response for the same key and request without duplicate work', async () => {
+    const store = new MemoryIdempotencyStore();
+    const coordinator = new IdempotencyCoordinator(store);
+    const operation = vi.fn().mockResolvedValue({ statusCode: 201, body: { quoteId: 'quote_one' } });
+    const options = { auth: auth(PROJECT_A), idempotencyKey: 'key-1', payload: { amount: 49 }, operation };
+    const first = await coordinator.execute(options);
+    const second = await coordinator.execute(options);
+    expect(first.replayed).toBe(false);
+    expect(second).toEqual({ ...first, replayed: true });
+    expect(operation).toHaveBeenCalledOnce();
+  });
+
+  it('rejects reuse of a key with a different normalized request', async () => {
+    const coordinator = new IdempotencyCoordinator(new MemoryIdempotencyStore());
+    await coordinator.execute({
+      auth: auth(PROJECT_A),
+      idempotencyKey: 'key-2',
+      payload: { amount: 49, nested: { b: 2, a: 1 } },
+      operation: async () => ({ statusCode: 201, body: { quoteId: 'quote_one' } }),
+    });
+    await expect(coordinator.execute({
+      auth: auth(PROJECT_A),
+      idempotencyKey: 'key-2',
+      payload: { amount: 50 },
+      operation: async () => ({ statusCode: 201, body: { quoteId: 'quote_two' } }),
+    })).rejects.toMatchObject({ statusCode: 409, code: 'IDEMPOTENCY_KEY_CONFLICT' });
+  });
+
+  it('includes pricingMode in idempotency identity', async () => {
+    const coordinator = new IdempotencyCoordinator(new MemoryIdempotencyStore());
+    const base = { amount: 49, currency: 'USD', targetMarket: 'IN' };
+    await coordinator.execute({
+      auth: auth(PROJECT_A), idempotencyKey: 'mode-key', payload: { ...base, pricingMode: 'localized' },
+      operation: async () => ({ statusCode: 201, body: { quoteId: 'quote_localized' } }),
+    });
+    await expect(coordinator.execute({
+      auth: auth(PROJECT_A), idempotencyKey: 'mode-key', payload: { ...base, pricingMode: 'fx' },
+      operation: async () => ({ statusCode: 201, body: { quoteId: 'quote_fx' } }),
+    })).rejects.toMatchObject({ statusCode: 409, code: 'IDEMPOTENCY_KEY_CONFLICT' });
+  });
+
+  it('allows the same client key independently across projects and modes', async () => {
+    const coordinator = new IdempotencyCoordinator(new MemoryIdempotencyStore());
+    const operation = vi.fn()
+      .mockResolvedValueOnce({ statusCode: 201, body: 'project-a-test' })
+      .mockResolvedValueOnce({ statusCode: 201, body: 'project-b-test' })
+      .mockResolvedValueOnce({ statusCode: 201, body: 'project-a-live' });
+    await coordinator.execute({ auth: auth(PROJECT_A), idempotencyKey: 'same', payload: {}, operation });
+    await coordinator.execute({ auth: auth(PROJECT_B), idempotencyKey: 'same', payload: {}, operation });
+    await coordinator.execute({ auth: auth(PROJECT_A, 'LIVE'), idempotencyKey: 'same', payload: {}, operation });
+    expect(operation).toHaveBeenCalledTimes(3);
+  });
+
+  it('replays the same FX request for the same key', async () => {
+    const coordinator = new IdempotencyCoordinator(new MemoryIdempotencyStore());
+    const operation = vi.fn().mockResolvedValue({ statusCode: 201, body: { quoteId: 'quote_fx' } });
+    const options = {
+      auth: auth(PROJECT_A),
+      idempotencyKey: 'fx-replay',
+      payload: { amount: 49, currency: 'USD', targetMarket: 'IN', pricingMode: 'fx' },
+      operation,
+    };
+    const first = await coordinator.execute(options);
+    const replay = await coordinator.execute(options);
+    expect(replay).toEqual({ ...first, replayed: true });
+    expect(operation).toHaveBeenCalledOnce();
+  });
+
+  it('prevents duplicate work for concurrent identical requests', async () => {
+    const coordinator = new IdempotencyCoordinator(new MemoryIdempotencyStore());
+    const operation = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return { statusCode: 201, body: { quoteId: 'quote_concurrent' } };
+    });
+    const options = { auth: auth(PROJECT_A), idempotencyKey: 'concurrent', payload: { amount: 49 }, operation };
+    const [first, second] = await Promise.all([coordinator.execute(options), coordinator.execute(options)]);
+    expect(operation).toHaveBeenCalledOnce();
+    expect(first.body).toEqual(second.body);
+    expect([first.replayed, second.replayed].sort()).toEqual([false, true]);
+  });
+
+  it('allows new processing after an idempotency record expires', async () => {
+    const store = new MemoryIdempotencyStore();
+    const coordinator = new IdempotencyCoordinator(store);
+    const operation = vi.fn().mockResolvedValue({ statusCode: 201, body: {} });
+    const options = { auth: auth(PROJECT_A), idempotencyKey: 'expires', payload: {}, operation };
+    await coordinator.execute(options);
+    store.values.clear();
+    await coordinator.execute(options);
+    expect(operation).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails safely when Redis is unavailable', async () => {
+    const store = new MemoryIdempotencyStore();
+    store.unavailable = true;
+    await expect(new IdempotencyCoordinator(store).execute({
+      auth: auth(PROJECT_A),
+      idempotencyKey: 'outage',
+      payload: {},
+      operation: async () => ({ statusCode: 201, body: {} }),
+    })).rejects.toMatchObject({ statusCode: 503, code: 'IDEMPOTENCY_SERVICE_UNAVAILABLE' });
+  });
+});

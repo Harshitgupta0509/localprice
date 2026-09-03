@@ -1,0 +1,5 @@
+CREATE TYPE "PricingMode" AS ENUM ('LOCALIZED', 'FX');
+
+ALTER TABLE "Quote"
+  ADD COLUMN "pricingMode" "PricingMode" NOT NULL DEFAULT 'LOCALIZED',
+  ALTER COLUMN "productType" DROP NOT NULL;

@@ -1,0 +1,18 @@
+-- AlterTable
+ALTER TABLE "Quote" ADD COLUMN     "affordabilityFactor" DECIMAL(8,6),
+ADD COLUMN     "appliedConstraints" JSONB,
+ADD COLUMN     "categoryFactor" DECIMAL(8,6),
+ADD COLUMN     "effectiveCeiling" DECIMAL(20,2),
+ADD COLUMN     "effectiveFloor" DECIMAL(20,2),
+ADD COLUMN     "effectiveFloorConstraint" VARCHAR(64),
+ADD COLUMN     "fxEquivalentAmount" DECIMAL(20,2),
+ADD COLUMN     "fxProvider" VARCHAR(64),
+ADD COLUMN     "fxRate" DECIMAL(20,10),
+ADD COLUMN     "fxRateAsOf" TIMESTAMP(3),
+ADD COLUMN     "pricingModelVersion" VARCHAR(32) NOT NULL DEFAULT 'phase1-placeholder',
+ADD COLUMN     "rangeMax" DECIMAL(20,2),
+ADD COLUMN     "rangeMin" DECIMAL(20,2),
+ADD COLUMN     "rawRecommendedAmount" DECIMAL(20,2),
+ADD COLUMN     "roundingStrategy" VARCHAR(64) NOT NULL DEFAULT 'none',
+ADD COLUMN     "sellerConstraints" JSONB,
+ADD COLUMN     "sellerCostFxRate" DECIMAL(20,10);

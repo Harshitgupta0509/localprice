@@ -1,0 +1,379 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum QuoteStatus {
+  ACTIVE
+  EXPIRED
+  INVALIDATED
+}
+
+enum PricingMode {
+  LOCALIZED
+  FX
+}
+
+enum ApiMode {
+  TEST
+  LIVE
+}
+
+enum ApiKeyStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum MembershipRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum AccessStatus {
+  PENDING
+  APPROVED
+  DISABLED
+  REVOKED
+}
+
+enum SubscriptionPlan {
+  SANDBOX
+  STARTER
+  GROWTH
+  BUSINESS
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  INCOMPLETE
+}
+
+enum BillingProvider {
+  STRIPE
+  MANUAL
+}
+
+enum BillingUsageMode {
+  TEST
+  LIVE
+}
+
+model Organization {
+  id          String                   @id @default(uuid()) @db.Uuid
+  name        String                   @db.VarChar(160)
+  accessStatus AccessStatus            @default(PENDING)
+  monthlyRequestLimit Int              @default(10000)
+  quotaPeriods QuotaPeriod[]
+  feedback Feedback[]
+  projects    Project[]
+  memberships OrganizationMembership[]
+  auditEvents AuditEvent[]
+  subscription Subscription?
+  billingUsagePeriods BillingUsagePeriod[]
+  createdAt   DateTime                 @default(now())
+  updatedAt   DateTime                 @updatedAt
+}
+
+model Subscription {
+  id                     String             @id @default(uuid()) @db.Uuid
+  organizationId         String             @unique @db.Uuid
+  organization           Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  plan                   SubscriptionPlan   @default(SANDBOX)
+  scheduledPlan          SubscriptionPlan?
+  status                 SubscriptionStatus @default(ACTIVE)
+  billingProvider        BillingProvider    @default(MANUAL)
+  providerCustomerId     String?            @unique @db.VarChar(255)
+  providerSubscriptionId String?            @unique @db.VarChar(255)
+  currentPeriodStart     DateTime
+  currentPeriodEnd       DateTime
+  cancelAtPeriodEnd      Boolean            @default(false)
+  overageEnabled         Boolean            @default(false)
+  customIncludedRequests Int?
+  pastDueSince           DateTime?
+  usagePeriods           BillingUsagePeriod[]
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  @@index([status, currentPeriodEnd])
+}
+
+model BillingUsagePeriod {
+  id               String           @id @default(uuid()) @db.Uuid
+  organizationId   String           @db.Uuid
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  subscriptionId   String?          @db.Uuid
+  subscription     Subscription?    @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  mode             BillingUsageMode
+  periodStart      DateTime
+  periodEnd        DateTime
+  includedRequests Int
+  consumedRequests Int              @default(0)
+  reservedRequests Int              @default(0)
+  overageRequests  Int              @default(0)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@unique([organizationId, mode, periodStart])
+  @@index([organizationId, periodEnd])
+  @@index([subscriptionId])
+}
+
+model ProcessedBillingEvent {
+  id              String          @id @default(uuid()) @db.Uuid
+  provider        BillingProvider
+  providerEventId String          @unique @db.VarChar(255)
+  eventType       String          @db.VarChar(160)
+  processedAt     DateTime        @default(now())
+}
+
+model User {
+  id           String                   @id @default(uuid()) @db.Uuid
+  email        String                   @unique @db.VarChar(254)
+  name         String                   @db.VarChar(120)
+  passwordHash String                   @db.VarChar(128)
+  passwordSalt String                   @db.VarChar(64)
+  memberships  OrganizationMembership[]
+  sessions     DashboardSession[]
+  auditEvents  AuditEvent[]
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+}
+
+model OrganizationMembership {
+  userId         String         @db.Uuid
+  organizationId String         @db.Uuid
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           MembershipRole @default(MEMBER)
+  createdAt      DateTime       @default(now())
+
+  @@id([userId, organizationId])
+  @@index([organizationId, role])
+}
+
+model DashboardSession {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique @db.VarChar(64)
+  csrfHash  String   @db.VarChar(64)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Project {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name           String       @db.VarChar(160)
+  monthlyRequestLimit Int     @default(10000)
+  disabledByAdmin Boolean     @default(false)
+  idempotencyRecords IdempotencyRecord[]
+  operations BusinessOperation[]
+  pricingConfig  Json?
+  status         ProjectStatus @default(ACTIVE)
+  archivedAt     DateTime?
+  apiKeys        ApiKey[]
+  quotes         Quote[]
+  usageDays      ApiUsageDaily[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId])
+}
+
+model ApiKey {
+  id         String       @id @default(uuid()) @db.Uuid
+  projectId  String       @db.Uuid
+  project    Project      @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  keyPrefix  String       @unique @db.VarChar(40)
+  secretHash String       @db.VarChar(128)
+  secretSalt String       @db.VarChar(64)
+  mode       ApiMode
+  status     ApiKeyStatus @default(ACTIVE)
+  lastUsedAt DateTime?
+  createdAt  DateTime     @default(now())
+  revokedAt  DateTime?
+
+  @@index([projectId])
+}
+
+model Quote {
+  id                       String      @id @default(uuid()) @db.Uuid
+  publicId                 String      @unique @db.VarChar(64)
+  sourceAmount             Decimal     @db.Decimal(20, 4)
+  sourceCurrency           String      @db.VarChar(3)
+  localizedAmount          Decimal     @db.Decimal(20, 2)
+  localizedCurrency        String      @default("INR") @db.VarChar(3)
+  targetMarket             String      @db.VarChar(2)
+  productType              String?     @db.VarChar(100)
+  pricingMode              PricingMode @default(LOCALIZED)
+  pricingModelVersion      String      @default("phase1-placeholder") @db.VarChar(32)
+  fxRate                   Decimal?    @db.Decimal(20, 10)
+  fxProvider               String?     @db.VarChar(64)
+  fxRateAsOf               DateTime?
+  fxEquivalentAmount       Decimal?    @db.Decimal(20, 2)
+  affordabilityFactor      Decimal?    @db.Decimal(8, 6)
+  categoryFactor           Decimal?    @db.Decimal(8, 6)
+  rawRecommendedAmount     Decimal?    @db.Decimal(20, 2)
+  effectiveFloor           Decimal?    @db.Decimal(20, 2)
+  effectiveCeiling         Decimal?    @db.Decimal(20, 2)
+  effectiveFloorConstraint String?     @db.VarChar(64)
+  rangeMin                 Decimal?    @db.Decimal(20, 2)
+  rangeMax                 Decimal?    @db.Decimal(20, 2)
+  roundingStrategy         String      @default("none") @db.VarChar(64)
+  appliedConstraints       Json?
+  sellerConstraints        Json?
+  sellerCostFxRate         Decimal?    @db.Decimal(20, 10)
+  status                   QuoteStatus @default(ACTIVE)
+  invalidatedAt            DateTime?
+  projectId                String      @db.Uuid
+  project                  Project     @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  apiMode                  ApiMode
+  createdAt                DateTime    @default(now())
+  expiresAt                DateTime
+  firstVerifiedAt          DateTime?
+  operations               BusinessOperation[]
+
+  @@index([expiresAt])
+  @@index([status])
+  @@index([projectId, apiMode])
+  @@index([projectId, createdAt])
+  @@index([projectId, apiMode, status, createdAt])
+}
+
+// Both scopes share one UTC calendar-month period across TEST and LIVE.
+model QuotaPeriod {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  scopeKey       String       @db.VarChar(64)
+  periodStart    DateTime
+  periodEnd      DateTime
+  used           Int          @default(0)
+  @@unique([organizationId, scopeKey, periodStart])
+  @@index([periodEnd])
+}
+
+// Completed result is committed in the SAME transaction as quote and quota.
+model IdempotencyRecord {
+  id          String   @id @default(uuid()) @db.Uuid
+  projectId   String   @db.Uuid
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  apiMode     ApiMode
+  endpoint    String   @db.VarChar(64)
+  keyHash     String   @db.VarChar(64)
+  fingerprint String   @db.VarChar(64)
+  response    Json
+  createdAt   DateTime @default(now())
+  @@unique([projectId, apiMode, endpoint, keyHash])
+  @@index([createdAt])
+}
+
+// Authoritative successful operations; no external analytics write follows commit.
+model BusinessOperation {
+  id             String      @id @default(uuid()) @db.Uuid
+  projectId      String      @db.Uuid
+  project        Project     @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  quoteId        String      @db.Uuid
+  quote          Quote       @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  operation      String      @db.VarChar(32)
+  apiMode        ApiMode
+  pricingMode    PricingMode
+  sourceCurrency String      @db.VarChar(3)
+  productType    String?     @db.VarChar(100)
+  createdAt      DateTime    @default(now())
+  @@index([projectId, createdAt])
+  @@index([quoteId, operation])
+  @@index([createdAt])
+}
+
+// Bounded dimension aggregates, not raw requests, credentials, IPs or bodies.
+model RequestMetricDaily {
+  bucketKey      String   @id @db.VarChar(64)
+  date           DateTime @db.Date
+  organizationId String?  @db.Uuid
+  projectId      String?  @db.Uuid
+  apiMode        String   @db.VarChar(8)
+  operation      String   @db.VarChar(32)
+  outcome        String   @db.VarChar(32)
+  count          Int      @default(0)
+  latencyMsSum   Float    @default(0)
+  @@index([organizationId, date])
+  @@index([projectId, date])
+  @@index([date])
+}
+
+model Feedback {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  userId         String       @db.Uuid
+  rating         String       @db.VarChar(24)
+  comment        String?      @db.VarChar(2000)
+  projectId      String?      @db.Uuid
+  quoteId        String?      @db.VarChar(64)
+  createdAt      DateTime     @default(now())
+  @@index([organizationId, createdAt])
+}
+
+model AccessAudit {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  action         String   @db.VarChar(64)
+  operator       String   @db.VarChar(120)
+  metadata       Json
+  createdAt      DateTime @default(now())
+  @@index([organizationId, createdAt])
+}
+
+model ApiUsageDaily {
+  id                     String   @id @default(uuid()) @db.Uuid
+  projectId              String   @db.Uuid
+  project                Project  @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  date                   DateTime @db.Date
+  apiMode                ApiMode
+  totalRequests          Int      @default(0)
+  quoteRequests          Int      @default(0)
+  quoteRetrievalRequests Int      @default(0)
+  verificationRequests   Int      @default(0)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@unique([projectId, date, apiMode])
+  @@index([date])
+}
+
+model AuditEvent {
+  id             String       @id @default(uuid()) @db.Uuid
+  actorUserId    String       @db.Uuid
+  actor          User         @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  action         String       @db.VarChar(64)
+  resourceType   String       @db.VarChar(64)
+  resourceId     String       @db.VarChar(128)
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([actorUserId, createdAt])
+}

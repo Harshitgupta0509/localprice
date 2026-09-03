@@ -1,0 +1,100 @@
+{
+  "info": {
+    "_postman_id": "e6627808-3710-46df-8ca4-48dd664dcab0",
+    "name": "LocalPrice API",
+    "description": "LocalPrice TEST workflow for localized and direct FX quotes. Each create request saves quoteId automatically for Retrieve and Verify.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000", "type": "string" },
+    { "key": "apiKey", "value": "", "type": "string" },
+    { "key": "quoteId", "value": "", "type": "string" },
+    { "key": "idempotencyKey", "value": "postman-quote-001", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "Health",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health", "description": "Process liveness; public and intentionally lightweight." },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Health is OK', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('ok'); });"] } }]
+        },
+        {
+          "name": "Readiness",
+          "request": { "method": "GET", "url": "{{baseUrl}}/ready", "description": "Checks whether PostgreSQL and Redis can serve business traffic." },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Service is ready', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('ready'); });"] } }]
+        }
+      ]
+    },
+    {
+      "name": "TEST quote workflow",
+      "description": "Use an lp_test_ key. Run these requests in order.",
+      "item": [
+        {
+          "name": "1. Create localized quote",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{apiKey}}", "type": "text" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}", "type": "text" },
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"amount\": 49,\n  \"currency\": \"USD\",\n  \"targetMarket\": \"IN\",\n  \"productType\": \"saas\",\n  \"pricingMode\": \"localized\"\n}" },
+            "url": "{{baseUrl}}/v1/prices/quote",
+            "description": "Creates one retry-safe TEST quote. Change idempotencyKey for a new logical operation."
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('Quote created', () => pm.response.to.have.status(201));",
+            "const payload = pm.response.json();",
+            "if (payload.data && payload.data.quoteId) pm.collectionVariables.set('quoteId', payload.data.quoteId);",
+            "pm.test('INR recommendation returned', () => pm.expect(payload.data.localizedCurrency).to.eql('INR'));",
+            "pm.test('Localized mode returned', () => pm.expect(payload.data.pricingMode).to.eql('localized'));",
+            "pm.test('Request ID returned', () => pm.expect(pm.response.headers.get('X-Request-Id')).to.be.ok);"
+          ] } }]
+        },
+        {
+          "name": "2. Create FX quote",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{apiKey}}", "type": "text" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}", "type": "text" },
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"amount\": 49,\n  \"currency\": \"USD\",\n  \"targetMarket\": \"IN\",\n  \"pricingMode\": \"fx\"\n}" },
+            "url": "{{baseUrl}}/v1/prices/quote",
+            "description": "Creates a direct market-rate FX quote without localized adjustments. Change idempotencyKey before running after another create request."
+          },
+          "event": [{ "listen": "test", "script": { "exec": [
+            "pm.test('FX quote created', () => pm.response.to.have.status(201));",
+            "const payload = pm.response.json();",
+            "if (payload.data && payload.data.quoteId) pm.collectionVariables.set('quoteId', payload.data.quoteId);",
+            "pm.test('FX mode returned', () => pm.expect(payload.data.pricingMode).to.eql('fx'));",
+            "pm.test('No localized adjustments applied', () => { pm.expect(payload.data.adjustments.affordabilityFactor).to.eql(null); pm.expect(payload.data.recommendation.range.min).to.eql(null); });"
+          ] } }]
+        },
+        {
+          "name": "3. Retrieve quote",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{apiKey}}", "type": "text" }],
+            "url": "{{baseUrl}}/v1/prices/quotes/{{quoteId}}",
+            "description": "Retrieves the same stored recommendation without recalculation."
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Stored quote retrieved', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().data.quoteId).to.eql(pm.collectionVariables.get('quoteId')); });"] } }]
+        },
+        {
+          "name": "4. Verify quote for checkout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{apiKey}}", "type": "text" }],
+            "url": "{{baseUrl}}/v1/prices/quotes/{{quoteId}}/verify",
+            "description": "Returns the trusted stored INR amount. Use checkout.amount and checkout.currency from the client backend."
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Quote is checkout-safe', () => { pm.response.to.have.status(200); const data = pm.response.json().data; pm.expect(data.valid).to.eql(true); pm.expect(data.checkout.currency).to.eql('INR'); });"] } }]
+        }
+      ]
+    }
+  ]
+}

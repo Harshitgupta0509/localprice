@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="AcmeAI demonstrates secure LocalPrice regional pricing and checkout verification." />
+  <title>AcmeAI — AI workflows for every team</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header><a class="logo" href="#">Acme<span>AI</span></a><nav><a href="#pricing">Pricing</a><a href="#security">How checkout works</a></nav><button class="nav-cta" onclick="document.querySelector('#pricing').scrollIntoView()">See plans</button></header>
+  <main>
+    <section class="hero"><div class="eyebrow">AI operations, without the busywork</div><h1>Turn repeatable work into <em>reliable AI workflows.</em></h1><p>AcmeAI helps modern teams build, review, and run AI-powered processes with human control at every step.</p><button class="primary" onclick="document.querySelector('#pricing').scrollIntoView()">View India pricing</button><small>Prices below are localized live by LocalPrice.</small></section>
+    <section class="proof"><span>Built for teams at</span><b>Northstar</b><b>Paperplane</b><b>Signal Works</b><b>Contour</b></section>
+    <section id="pricing" class="pricing-section"><div class="section-copy"><div class="eyebrow">Simple, regional pricing</div><h2>Global product. India-ready price.</h2><p>Each INR amount comes from a real LocalPrice quote—not a hardcoded conversion.</p></div><div id="pricing-status" class="status">Creating secure localized quotes…</div><div id="plans" class="plans" aria-live="polite"></div></section>
+    <section id="security" class="security"><div><div class="eyebrow">Trusted checkout</div><h2>The price displayed is the price verified.</h2><p>Your browser sends only a public quote ID. AcmeAI’s backend retrieves and verifies the stored quote before constructing a mock payment-provider payload. Browser-supplied prices are ignored.</p></div><div class="flow"><span>Browser</span><i>→</i><span>AcmeAI backend</span><i>→</i><span>LocalPrice verify</span><i>→</i><span>Payment layer</span></div></section>
+  </main>
+  <dialog id="checkout"><button class="close" aria-label="Close">×</button><div id="checkout-content"></div></dialog>
+  <footer><a class="logo" href="#">Acme<span>AI</span></a><p>Demo customer application for LocalPrice. No real payment is processed.</p></footer>
+  <script type="module" src="/app.js?v=2"></script>
+</body>
+</html>

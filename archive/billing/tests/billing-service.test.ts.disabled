@@ -1,0 +1,81 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { prismaMock, subscriptionRecord } = vi.hoisted(() => {
+  const subscriptionRecord: Record<string, unknown> = {};
+  const prismaMock = {
+    subscription: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
+    processedBillingEvent: { findUnique: vi.fn(), create: vi.fn() },
+    billingUsagePeriod: { findUnique: vi.fn() },
+    auditEvent: { create: vi.fn() },
+  };
+  return { prismaMock, subscriptionRecord };
+});
+vi.mock('../src/lib/prisma.js', () => ({ prisma: prismaMock }));
+
+const { changeSubscriptionPlan, processBillingWebhook } = await import('../src/services/billing.service.js');
+
+const provider = {
+  createCheckout: vi.fn(), createPortal: vi.fn(), changePlan: vi.fn(), cancelAtPeriodEnd: vi.fn(), addOverageCharge: vi.fn(), verifyWebhook: vi.fn(),
+};
+const baseSubscription = () => ({
+  id: 'sub-local', organizationId: 'org-1', plan: 'STARTER', scheduledPlan: null, status: 'ACTIVE',
+  billingProvider: 'STRIPE', providerCustomerId: 'cus_1', providerSubscriptionId: 'sub_1',
+  currentPeriodStart: new Date('2026-08-15'), currentPeriodEnd: new Date('2026-09-15'),
+  cancelAtPeriodEnd: false, overageEnabled: true, customIncludedRequests: null, pastDueSince: null,
+  createdAt: new Date(), updatedAt: new Date(),
+});
+
+beforeEach(() => {
+  vi.clearAllMocks(); Object.assign(subscriptionRecord, baseSubscription());
+  prismaMock.subscription.findUnique.mockImplementation(async () => ({ ...subscriptionRecord }));
+  prismaMock.subscription.findFirst.mockImplementation(async () => ({ ...subscriptionRecord }));
+  prismaMock.subscription.update.mockImplementation(async ({ data }) => Object.assign(subscriptionRecord, data));
+  prismaMock.subscription.updateMany.mockResolvedValue({ count: 1 });
+  prismaMock.subscription.create.mockImplementation(async ({ data }) => data);
+  prismaMock.processedBillingEvent.findUnique.mockResolvedValue(null);
+  prismaMock.processedBillingEvent.create.mockResolvedValue({ id: 'processed' });
+  prismaMock.billingUsagePeriod.findUnique.mockResolvedValue(null);
+  prismaMock.auditEvent.create.mockResolvedValue({});
+  provider.changePlan.mockResolvedValue(undefined); provider.addOverageCharge.mockResolvedValue(undefined);
+});
+
+describe('plan changes', () => {
+  it('applies an upgrade immediately using the provider', async () => {
+    await expect(changeSubscriptionPlan('org-1', 'user-1', 'GROWTH', provider)).resolves.toEqual({ plan: 'GROWTH', effective: 'immediate' });
+    expect(provider.changePlan).toHaveBeenCalledWith(expect.objectContaining({ currentPlan: 'STARTER', newPlan: 'GROWTH', timing: 'immediate' }));
+    expect(prismaMock.subscription.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ plan: 'GROWTH', scheduledPlan: null }) }));
+  });
+  it('schedules a downgrade at the next billing period', async () => {
+    subscriptionRecord.plan = 'BUSINESS';
+    await expect(changeSubscriptionPlan('org-1', 'user-1', 'GROWTH', provider)).resolves.toEqual({ plan: 'GROWTH', effective: 'period_end' });
+    expect(provider.changePlan).toHaveBeenCalledWith(expect.objectContaining({ timing: 'period_end' }));
+    expect(prismaMock.subscription.update).toHaveBeenCalledWith(expect.objectContaining({ data: { scheduledPlan: 'GROWTH' } }));
+  });
+});
+
+describe('billing webhook synchronization', () => {
+  it('handles duplicate provider event IDs idempotently', async () => {
+    prismaMock.processedBillingEvent.findUnique.mockResolvedValueOnce({ id: 'already' });
+    await expect(processBillingWebhook({ id: 'evt_1', type: 'invoice.paid', providerSubscriptionId: 'sub_1' }, provider)).resolves.toEqual({ duplicate: true });
+    expect(prismaMock.subscription.updateMany).not.toHaveBeenCalled(); expect(prismaMock.processedBillingEvent.create).not.toHaveBeenCalled();
+  });
+  it('synchronizes subscription plan, status, period, and provider IDs', async () => {
+    const periodEnd = new Date('2026-10-15');
+    await processBillingWebhook({ id: 'evt_2', type: 'customer.subscription.updated', subscription: { organizationId: 'org-1', customerId: 'cus_1', subscriptionId: 'sub_1', plan: 'BUSINESS', status: 'ACTIVE', periodStart: new Date('2026-09-15'), periodEnd, cancelAtPeriodEnd: false } }, provider);
+    expect(prismaMock.subscription.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ plan: 'BUSINESS', status: 'ACTIVE', currentPeriodEnd: periodEnd, billingProvider: 'STRIPE' }) }));
+    expect(prismaMock.processedBillingEvent.create).toHaveBeenCalledWith({ data: expect.objectContaining({ providerEventId: 'evt_2' }) });
+  });
+  it('restores active status after invoice payment', async () => {
+    await processBillingWebhook({ id: 'evt_3', type: 'invoice.paid', providerSubscriptionId: 'sub_1' }, provider);
+    expect(prismaMock.subscription.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { status: 'ACTIVE', pastDueSince: null } }));
+  });
+  it('marks a subscription past due after payment failure', async () => {
+    await processBillingWebhook({ id: 'evt_4', type: 'invoice.payment_failed', providerSubscriptionId: 'sub_1' }, provider);
+    expect(prismaMock.subscription.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'PAST_DUE', pastDueSince: expect.any(Date) }) }));
+  });
+  it('adds one idempotent invoice item for rounded overage', async () => {
+    prismaMock.billingUsagePeriod.findUnique.mockResolvedValueOnce({ consumedRequests: 12_001, includedRequests: 10_000 });
+    await processBillingWebhook({ id: 'evt_5', type: 'invoice.created', providerSubscriptionId: 'sub_1', providerCustomerId: 'cus_1', providerInvoiceId: 'in_1', usagePeriodStart: new Date('2026-08-15') }, provider);
+    expect(provider.addOverageCharge).toHaveBeenCalledWith(expect.objectContaining({ amountCents: 225, idempotencyKey: 'overage:evt_5' }));
+  });
+});

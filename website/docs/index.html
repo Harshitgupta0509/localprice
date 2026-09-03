@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="LocalPrice developer documentation: create, retrieve, and verify India-localized INR price quotes.">
+  <meta name="theme-color" content="#0a1020">
+  <title>LocalPrice Docs — India pricing API</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to documentation</a>
+  <header class="topbar">
+    <a class="brand" href="/"><span>L</span>LocalPrice <b>DOCS</b></a>
+    <button class="search-trigger" type="button" aria-label="Search documentation"><span>⌕</span><span>Search docs</span><kbd>/</kbd></button>
+    <nav class="top-actions" aria-label="Documentation links">
+      <a href="./openapi.yaml">OpenAPI</a><a href="./llms.txt">llms.txt</a><a class="console-link" href="/#pricing">Get API access <span>↗</span></a>
+    </nav>
+    <button class="menu-button" type="button" aria-label="Open documentation menu" aria-expanded="false">☰</button>
+  </header>
+
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation navigation">
+      <div class="mobile-search"><label for="mobile-doc-search">Search documentation</label><input id="mobile-doc-search" type="search" placeholder="Search docs…"></div>
+      <nav>
+        <div class="nav-group"><strong>GET STARTED</strong><a href="#overview">Overview</a><a href="#quickstart">Quickstart</a><a href="#authentication">Authentication</a></div>
+        <div class="nav-group"><strong>CORE WORKFLOW</strong><a href="#create-quote">Create a quote</a><a href="#display-price">Display the price</a><a href="#verify-checkout">Verify at checkout</a><a href="#retrieve-quote">Retrieve a quote</a></div>
+        <div class="nav-group"><strong>PRICING</strong><a href="#supported-values">Supported values</a><a href="#seller-constraints">Seller constraints</a><a href="#quote-lifecycle">Quote lifecycle</a></div>
+        <div class="nav-group"><strong>PRODUCTION</strong><a href="#errors">Errors</a><a href="#reliability">Reliability</a><a href="#usage">Usage &amp; quota</a><a href="#production-checklist">Checklist</a></div>
+        <div class="nav-group"><strong>TOOLS</strong><a href="#node-sdk">Node.js SDK</a><a href="#ai-integration">AI integration</a><a href="#api-reference">API reference</a></div>
+      </nav>
+      <div class="sidebar-card"><span>DEPLOYMENT CHECK</span><strong><i></i> Readiness endpoint available</strong><small>Use <code>GET /ready</code> in deploy checks.</small></div>
+    </aside>
+
+    <div class="sidebar-scrim" aria-hidden="true"></div>
+    <main id="content">
+      <section id="overview" class="doc-section intro">
+        <div class="eyebrow">LOCALPRICE API · v0.7</div>
+        <h1>Ship India-specific pricing<br><em>without trusting the browser.</em></h1>
+        <p class="lead">LocalPrice turns a global product price into a deterministic INR recommendation, stores the result as a secure quote, and lets your backend verify the exact amount before creating checkout.</p>
+        <div class="flow" aria-label="LocalPrice request flow">
+          <div><span>01</span><b>Your backend</b><small>$49 · USD · SaaS</small></div><i>→</i>
+          <div class="flow-engine"><span>02</span><b>LocalPrice</b><small>Rules + seller limits</small></div><i>→</i>
+          <div><span>03</span><b>Verified checkout</b><small>₹1,499 · INR</small></div>
+        </div>
+        <div class="callout secure"><b>Server-side only</b><p>Keep <code>lp_test_…</code> and <code>lp_live_…</code> keys on your server. Send only the public quote ID through browser or mobile clients.</p></div>
+      </section>
+
+      <section id="quickstart" class="doc-section">
+        <div class="section-label">QUICKSTART · 5 MINUTES</div><h2>Create your first trusted INR quote</h2>
+        <p>Start with a TEST key. It uses isolated sandbox data and cannot consume LIVE allowance.</p>
+        <ol class="steps">
+          <li><span>1</span><div><h3>Set your key</h3><p>Store it in your server environment—never in frontend JavaScript.</p><div class="code-block"><div class="code-head"><span>.env</span><button class="copy-button" type="button">Copy</button></div><pre><code>LOCALPRICE_API_KEY="lp_test_your_key_here"</code></pre></div></div></li>
+          <li><span>2</span><div><h3>Create a quote</h3><p>Use a unique idempotency key for each logical pricing operation.</p>
+            <div class="code-tabs" data-tabs>
+              <div class="tab-list" role="tablist"><button class="active" data-tab="curl">cURL</button><button data-tab="node">Node.js</button></div>
+              <div class="tab-panel active" data-panel="curl"><div class="code-block"><div class="code-head"><span>POST /v1/prices/quote</span><button class="copy-button" type="button">Copy</button></div><pre><code>curl -X POST "$LOCALPRICE_BASE_URL/v1/prices/quote" \
+  -H "Authorization: Bearer $LOCALPRICE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: product-pro-annual-v1" \
+  -d '{
+    "amount": 49,
+    "currency": "USD",
+    "targetMarket": "IN",
+    "productType": "saas",
+    "pricingMode": "localized"
+  }'</code></pre></div></div>
+              <div class="tab-panel" data-panel="node"><div class="code-block"><div class="code-head"><span>quote.ts</span><button class="copy-button" type="button">Copy</button></div><pre><code>import { LocalPrice } from '@localprice/node';
+
+const localprice = new LocalPrice({
+  apiKey: process.env.LOCALPRICE_API_KEY!,
+});
+
+const quote = await localprice.quotes.create({
+  amount: 49,
+  currency: 'USD',
+  targetMarket: 'IN',
+  productType: 'saas',
+  pricingMode: 'localized',
+}, { idempotencyKey: 'product-pro-annual-v1' });</code></pre></div></div>
+            </div>
+          </div></li>
+          <li><span>3</span><div><h3>Use the response</h3><p>Display <code>localizedAmount</code> to the customer and save <code>quoteId</code> for checkout verification. Money is returned as decimal strings to prevent floating-point loss.</p><div class="code-block"><div class="code-head"><span>201 Created</span><button class="copy-button" type="button">Copy</button></div><pre><code>{
+  "data": {
+    "quoteId": "quote_kN0cRjTQY0wJ8A6wE5b5FDzQ",
+    "status": "ACTIVE",
+    "mode": "TEST",
+    "pricingMode": "localized",
+    "sourceAmount": "49.0000",
+    "sourceCurrency": "USD",
+    "localizedAmount": "1499.00",
+    "localizedCurrency": "INR",
+    "targetMarket": "IN",
+    "productType": "saas",
+    "pricingModelVersion": "v1",
+    "expiresAt": "2026-09-01T12:00:00.000Z"
+  }
+}</code></pre></div></div></li>
+        </ol>
+      </section>
+
+      <section id="authentication" class="doc-section"><div class="section-label">SECURITY</div><h2>Authentication and environments</h2><p>Send the API key as a Bearer token on every pricing endpoint.</p>
+        <div class="code-block"><div class="code-head"><span>HTTP</span><button class="copy-button" type="button">Copy</button></div><pre><code>Authorization: Bearer lp_test_your_key_here</code></pre></div>
+        <div class="compare-grid"><article><span>TEST</span><h3><code>lp_test_…</code></h3><p>Sandbox quotes, isolated data, 1,000 monthly requests. Ideal for development and CI.</p></article><article><span>LIVE</span><h3><code>lp_live_…</code></h3><p>Production quotes, paid allowance, completely isolated from TEST resources.</p></article></div>
+        <div class="callout warning"><b>Never expose secret keys</b><p>Do not embed a LocalPrice API key in a browser, mobile app, public repository, log line, URL, or analytics event. Route calls through your backend.</p></div>
+      </section>
+
+      <section id="create-quote" class="doc-section"><div class="section-label">CORE WORKFLOW</div><h2>1. Create a quote</h2><div class="endpoint"><b>POST</b><code>/v1/prices/quote</code><span>Authenticated</span></div><p>Choose <code>localized</code> for an India-optimized recommendation or <code>fx</code> for direct market-rate conversion. Omitting the mode preserves the localized default. Both create the same secure, project-scoped quote.</p>
+        <h3>Request body</h3><div class="field-table"><div class="field-head"><span>Field</span><span>Type</span><span>Description</span></div><div><code>amount</code><span>number · required</span><p>Positive source price. Use a JSON number, not a formatted currency string.</p></div><div><code>currency</code><span>enum · required</span><p><code>USD</code>, <code>EUR</code>, <code>JPY</code>, <code>KRW</code>, or <code>AED</code>.</p></div><div><code>targetMarket</code><span>enum · required</span><p>Must be <code>IN</code> in V1.</p></div><div><code>pricingMode</code><span>enum · optional</span><p><code>localized</code> (default) or <code>fx</code>.</p></div><div><code>productType</code><span>enum · conditional</span><p>Required for localized unless the project supplies a default; optional for FX.</p></div><div><code>sellerConstraints</code><span>object · localized only</span><p>FX requests containing constraints return <code>CONSTRAINT_NOT_SUPPORTED_FOR_FX_MODE</code>.</p></div></div>
+        <h3>Headers</h3><div class="field-table compact"><div><code>Authorization</code><span>required</span><p><code>Bearer lp_test_…</code> or <code>Bearer lp_live_…</code></p></div><div><code>Idempotency-Key</code><span>recommended</span><p>Unique per logical quote creation; makes retries safe.</p></div><div><code>X-Request-Id</code><span>optional</span><p>Your trace ID: letters, digits, <code>.</code>, <code>_</code>, or <code>-</code>; maximum 64 characters.</p></div></div>
+      </section>
+
+      <section id="display-price" class="doc-section"><div class="section-label">CLIENT DISPLAY</div><h2>2. Display the localized price</h2><p>Return only display-safe quote data to the frontend. Keep the source input and LocalPrice key server-side.</p><div class="architecture"><div><b>Browser</b><code>₹1,499</code><small>Displays quote<br>Sends quoteId</small></div><span>HTTPS</span><div class="primary"><b>Your backend</b><code>quote_01J…</code><small>Owns API key<br>Creates checkout</small></div><span>HTTPS</span><div><b>LocalPrice</b><code>INR 1499</code><small>Stores quote<br>Verifies amount</small></div></div><div class="callout info"><b>Treat the browser as untrusted</b><p>The displayed amount is presentation data. Never accept an INR amount submitted by the client as the checkout authority.</p></div></section>
+
+      <section id="verify-checkout" class="doc-section"><div class="section-label">CHECKOUT</div><h2>3. Verify before charging</h2><div class="endpoint"><b>POST</b><code>/v1/prices/quotes/:quoteId/verify</code><span>Authenticated</span></div><p>From your backend, verify the quote immediately before creating a payment-provider session. Use the returned <code>checkout.amount</code> and <code>checkout.currency</code> exactly.</p>
+        <div class="code-block"><div class="code-head"><span>checkout.ts</span><button class="copy-button" type="button">Copy</button></div><pre><code>const verified = await localprice.quotes.verify(quoteId);
+
+const checkoutSession = await payments.checkout.create({
+  currency: verified.checkout.currency, // "INR"
+  amount: verified.checkout.amount,     // 1499
+  metadata: { localpriceQuoteId: verified.id },
+});</code></pre></div>
+        <div class="do-dont"><article><b>✓ Do</b><p>Use the stored, verified checkout values returned by LocalPrice.</p></article><article><b>× Don't</b><p>Recalculate, round, convert, or trust an amount supplied by the browser.</p></article></div>
+      </section>
+
+      <section id="retrieve-quote" class="doc-section"><div class="section-label">QUOTE LOOKUP</div><h2>Retrieve a quote</h2><div class="endpoint"><b>GET</b><code>/v1/prices/quotes/:quoteId</code><span>Authenticated</span></div><p>Retrieve the stored quote for display refreshes or server-side inspection. Quotes remain isolated by project and mode; a quote created with a TEST key is invisible to LIVE keys.</p></section>
+
+      <section id="supported-values" class="doc-section"><div class="section-label">REFERENCE</div><h2>Supported values</h2><h3>Source currencies</h3><div class="token-row"><span>USD</span><span>EUR</span><span>JPY</span><span>KRW</span><span>AED</span><i>→</i><strong>INR</strong></div><h3>Product types</h3><div class="tag-grid"><code>saas</code><code>ai_tool</code><code>developer_tool</code><code>online_course</code><code>creator_tool</code><code>digital_product</code></div><p class="note">Enum values are case-sensitive. The only V1 target market is <code>IN</code>, and localized currency is always <code>INR</code>.</p></section>
+
+      <section id="seller-constraints" class="doc-section"><div class="section-label">PRICING CONTROLS</div><h2>Pricing modes and seller constraints</h2><p><code>localized</code> applies FX, affordability, category, constraints, price-point rounding, and a recommendation range. <code>fx</code> applies only source amount × current FX rate and normal two-decimal INR rounding. Optional constraints keep a localized recommendation inside your commercial boundaries. Precedence is evaluated per field: <code>request value &gt; project default &gt; LocalPrice default</code>.</p>
+        <div class="code-block"><div class="code-head"><span>sellerConstraints</span><button class="copy-button" type="button">Copy</button></div><pre><code>{
+  "maximumRegionalDiscountPercent": 70,
+  "minimumRevenueRetentionPercent": 30,
+  "minimumLocalizedPriceINR": 1299,
+  "maximumLocalizedPriceINR": 2999,
+  "sellerCostAmount": 8,
+  "sellerCostCurrency": "USD",
+  "minimumGrossMarginPercent": 40
+}</code></pre></div>
+        <div class="field-table"><div><code>maximumRegionalDiscountPercent</code><span>0–100</span><p>Caps discount relative to direct FX price.</p></div><div><code>minimumRevenueRetentionPercent</code><span>0–100</span><p>Protects the minimum source-price revenue retained.</p></div><div><code>minimumLocalizedPriceINR</code><span>positive INR</span><p>Sets an explicit floor.</p></div><div><code>maximumLocalizedPriceINR</code><span>positive INR</span><p>Sets an explicit ceiling.</p></div><div><code>sellerCostAmount + 2 more</code><span>all required together</span><p>Cost amount, cost currency, and minimum gross margin form one constraint group.</p></div></div>
+        <div class="callout info"><b>Conflicts fail closed</b><p>An impossible combination returns <code>422 CONSTRAINT_CONFLICT</code>. LocalPrice never silently ignores a seller limit.</p></div>
+      </section>
+
+      <section id="quote-lifecycle" class="doc-section"><div class="section-label">LIFECYCLE</div><h2>Quote states</h2><div class="lifecycle"><div><span>ACTIVE</span><p>Safe to display and eligible for verification.</p></div><i>expires or invalidates</i><div><span>EXPIRED</span><p>Create a fresh quote. Returns <code>410</code>.</p></div><div><span>INVALIDATED</span><p>Create a fresh quote. Returns <code>409</code>.</p></div></div><p>Always check the verification response at checkout time. Do not infer validity from a timestamp cached in the client.</p></section>
+
+      <section id="errors" class="doc-section"><div class="section-label">ERROR HANDLING</div><h2>Stable errors you can act on</h2><p>Branch on <code>error.code</code> and HTTP status—not the human-readable message. Every error includes a request ID for support and tracing.</p>
+        <div class="code-block"><div class="code-head"><span>Error envelope</span><button class="copy-button" type="button">Copy</button></div><pre><code>{
+  "requestId": "req_01J…",
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Request validation failed",
+    "details": {}
+  }
+}</code></pre></div>
+        <div class="error-table"><div><b>HTTP</b><b>Code</b><b>What your integration should do</b></div><div><strong>400</strong><code>VALIDATION_ERROR</code><p>Fix the payload; do not retry unchanged.</p></div><div><strong>401</strong><code>API_KEY_MISSING / INVALID / REVOKED</code><p>Fix server credentials or replace the key.</p></div><div><strong>403</strong><code>EARLY_ACCESS_REQUIRED</code><p>Contact the LocalPrice administrator for approval.</p></div><div><strong>404</strong><code>RESOURCE_NOT_FOUND</code><p>Check quote ID, project, and TEST/LIVE mode.</p></div><div><strong>409</strong><code>IDEMPOTENCY_KEY_CONFLICT / QUOTE_INVALIDATED</code><p>Use the original payload/new key, or create a new quote.</p></div><div><strong>410</strong><code>QUOTE_EXPIRED</code><p>Create and display a new quote.</p></div><div><strong>422</strong><code>CONSTRAINT_CONFLICT</code><p>Correct incompatible seller constraints.</p></div><div><strong>429</strong><code>RATE_LIMIT_EXCEEDED / QUOTA_EXCEEDED</code><p>Wait for <code>Retry-After</code>, then retry.</p></div><div><strong>502/503</strong><code>*_UNAVAILABLE</code><p>Retry later; preserve the same idempotency key.</p></div></div>
+      </section>
+
+      <section id="reliability" class="doc-section"><div class="section-label">RELIABILITY</div><h2>Retry safely and trace everything</h2><div class="feature-cards"><article><span>01</span><h3>Idempotency</h3><p>Reuse the same key and normalized payload after a timeout. A replay returns the original response with <code>Idempotency-Replayed: true</code>. Completed responses are stored durably in PostgreSQL with the quote and quota. Durable identities do not expire automatically.</p></article><article><span>02</span><h3>Rate limits</h3><p>Inspect <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code>, and <code>RateLimit-Reset</code>. Respect <code>Retry-After</code> on 429.</p></article><article><span>03</span><h3>Request IDs</h3><p>Log <code>X-Request-Id</code> from every response and include it in support requests. You may supply your own safe trace identifier.</p></article></div><div class="callout warning"><b>Database-backed retry safety</b><p>A Redis cache failure after commit does not invalidate your quote: retry with the same key to recover the original response. Redis remains required for the separate short-term rate limiter. Use a new key for a new quote after expiry.</p></div></section>
+
+      <section id="usage" class="doc-section"><div class="section-label">EARLY ACCESS</div><h2>Access and monthly quota</h2><p>Early access is currently available to selected early users while we are validating the pricing engine.</p><p>New organizations start PENDING. Only a LocalPrice administrator can approve key creation and API access. No subscription payment is required.</p><p>Organization and project limits default to 10,000 successful creations and verifications per UTC calendar month. TEST and LIVE share these limits. Retrievals, failed requests, dashboard traffic, and idempotent replays do not consume quota.</p><p>Check remaining quota and reset date in Usage &amp; Analytics. Exhaustion returns HTTP 429 <code>QUOTA_EXCEEDED</code>; this is separate from the short-term Redis rate limit.</p></section>
+
+      <section id="production-checklist" class="doc-section"><div class="section-label">GO LIVE</div><h2>Production checklist</h2><ul class="checklist"><li>Use a LIVE key only in the production server environment.</li><li>Create one idempotency key per cart or pricing operation.</li><li>Send only <code>quoteId</code> through the browser.</li><li>Verify on your backend immediately before checkout creation.</li><li>Use <code>verified.checkout.amount</code> and <code>.currency</code> without recalculation.</li><li>Handle expired and invalidated quotes by creating a fresh quote.</li><li>Implement bounded retry with jitter for 429, network failures, and temporary 5xx errors.</li><li>Record <code>X-Request-Id</code> and configure quota alerts.</li><li>Use <code>GET /health</code> for liveness and <code>GET /ready</code> for dependency readiness.</li></ul></section>
+
+      <section id="node-sdk" class="doc-section"><div class="section-label">SDK</div><h2>Node.js SDK</h2><div class="install"><code>npm install @localprice/node</code><button class="copy-button" type="button">Copy</button></div><p>The TypeScript-first client supports <code>apiKey</code>, <code>baseUrl</code>, <code>timeout</code>, <code>requestId</code>, and conservative <code>maxRetries</code>. Quote creation is retried only when you provide an idempotency key; retrieval and verification are safe to retry.</p>
+        <div class="code-block"><div class="code-head"><span>complete-flow.ts</span><button class="copy-button" type="button">Copy</button></div><pre><code>import { LocalPrice, generateIdempotencyKey } from '@localprice/node';
+
+const localprice = new LocalPrice({
+  apiKey: process.env.LOCALPRICE_API_KEY!,
+  timeout: 5_000,
+  maxRetries: 2,
+});
+
+const quote = await localprice.quotes.create({
+  amount: 49,
+  currency: 'USD',
+  targetMarket: 'IN',
+  productType: 'saas',
+  pricingMode: 'localized',
+}, {
+  idempotencyKey: generateIdempotencyKey('pricing-page'),
+});
+
+// Send quote.id and display-safe fields to the browser.
+// Later, on your checkout route:
+const verified = await localprice.quotes.verify(quote.id);
+console.log(verified.checkout.amount, verified.checkout.currency);</code></pre></div>
+      </section>
+
+      <section id="ai-integration" class="doc-section ai-section"><div class="section-label">AI-FRIENDLY DOCS</div><h2>Give coding agents reliable context</h2><p>LocalPrice publishes concise machine-readable context alongside the full API schema. Give both files to your coding assistant before asking it to build an integration.</p><div class="ai-files"><a href="./llms.txt"><span>TXT</span><div><b>llms.txt</b><small>Concise product and integration contract</small></div><i>Download →</i></a><a href="./openapi.yaml"><span>YAML</span><div><b>OpenAPI 3.1</b><small>Endpoints, models, examples, and error shapes</small></div><i>Download →</i></a></div>
+        <h3>Copy this implementation brief</h3><div class="code-block prompt"><div class="code-head"><span>Prompt for an AI coding assistant</span><button class="copy-button" type="button">Copy</button></div><pre><code>Implement LocalPrice using the contract in /docs/llms.txt and
+/docs/openapi.yaml. Keep the API key server-side. Create quotes with a
+unique Idempotency-Key, return only display-safe quote data to the client,
+and pass only quoteId back at checkout. Verify the quote on the server and
+use verified.checkout.amount and verified.checkout.currency exactly when
+creating payment checkout. Handle stable error.code values, respect
+Retry-After, and log X-Request-Id. Do not recalculate or trust client prices.</code></pre></div>
+        <div class="callout secure"><b>AI safety boundary</b><p>Never paste a real LocalPrice key, customer data, or payment-provider secret into an AI prompt. Use environment-variable placeholders and TEST keys in generated examples.</p></div>
+      </section>
+
+      <section id="api-reference" class="doc-section"><div class="section-label">API REFERENCE</div><h2>Endpoint index</h2><div class="api-list"><a href="./openapi.yaml"><b>GET</b><code>/health</code><span>Process liveness</span></a><a href="./openapi.yaml"><b>GET</b><code>/ready</code><span>Database and Redis readiness</span></a><a href="./openapi.yaml"><b class="post">POST</b><code>/v1/prices/quote</code><span>Create a quote</span></a><a href="./openapi.yaml"><b>GET</b><code>/v1/prices/quotes/:quoteId</code><span>Retrieve a quote</span></a><a href="./openapi.yaml"><b class="post">POST</b><code>/v1/prices/quotes/:quoteId/verify</code><span>Verify for checkout</span></a></div><a class="openapi-cta" href="./openapi.yaml"><span><b>Need every schema and response?</b><small>Open the canonical OpenAPI 3.1 specification.</small></span><strong>View OpenAPI →</strong></a></section>
+
+      <footer class="docs-footer"><a class="brand" href="/"><span>L</span>LocalPrice</a><p>Regional pricing infrastructure for companies selling to India.</p><div><a href="/#pricing">Early Access</a><a href="mailto:support@localprice.example">Support</a></div></footer>
+    </main>
+
+    <aside class="toc" aria-label="On this page"><strong>ON THIS PAGE</strong><nav></nav><div class="toc-help"><b>Something unclear?</b><a href="mailto:support@localprice.example">Tell us →</a></div></aside>
+  </div>
+
+  <dialog class="search-dialog" aria-label="Search documentation"><form method="dialog"><div><span>⌕</span><input type="search" placeholder="Search documentation…" autocomplete="off"><kbd>Esc</kbd></div><ul></ul><p>Type to search sections. Press <kbd>Enter</kbd> to open.</p></form></dialog>
+  <script src="./app.js" defer></script>
+</body>
+</html>

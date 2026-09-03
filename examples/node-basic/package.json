@@ -1,0 +1,7 @@
+{
+  "name": "localprice-node-basic-example",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node --env-file=.env index.mjs" },
+  "dependencies": { "@localprice/node": "file:../../packages/node" }
+}

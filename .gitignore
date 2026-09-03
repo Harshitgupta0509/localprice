@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-dashboard/
+.env
+.env.*
+!.env.example
+coverage/
+.audit-test-results.json
+*.log
