@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api } from '../api';
+import { api, DashboardApiError } from '../api';
 import { useAuth } from '../auth';
 import { Card, Empty, ErrorNotice, Status } from '../components/Ui';
 
@@ -53,7 +53,7 @@ export function OwnerConsolePage() {
     if (summary.status === 'fulfilled') setOverview(summary.value);
     if (organizationList.status === 'fulfilled') setOrganizations(organizationList.value);
     const failure = organizationList.status === 'rejected' ? organizationList.reason : summary.status === 'rejected' ? summary.reason : null;
-    if (failure) setError(failure instanceof Error ? failure.message : 'Unable to load some owner controls.');
+    if (failure) setError(failure instanceof DashboardApiError ? `${failure.message} (${failure.code}${failure.requestId ? ` · ${failure.requestId}` : ''})` : failure instanceof Error ? failure.message : 'Unable to load some owner controls.');
     setLoading(false);
   };
 

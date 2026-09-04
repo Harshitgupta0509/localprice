@@ -5,5 +5,5 @@ import { env } from '../config/env.js';
 // reliably through transaction poolers. Keep identifiers fixed and schema-safe.
 const schema = new URL(env.DATABASE_URL).searchParams.get('schema') ?? 'public';
 if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(schema)) throw new Error('Unsupported PostgreSQL schema identifier');
-export const sqlTable = (name: 'Organization' | 'Project' | 'BusinessOperation') =>
+export const sqlTable = (name: 'Organization' | 'Project' | 'BusinessOperation' | 'OrganizationMembership' | 'User') =>
   Prisma.raw(`"${schema}"."${name}"`);

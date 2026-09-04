@@ -1,4 +1,6 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
+import { sqlTable } from '../lib/sql-table.js';
 import { AppError } from '../utils/app-error.js';
 import { createApiKey, revokeApiKey } from './api-key.service.js';
 import { setAccess, setProjectAccess, setQuota } from './access-admin.service.js';
@@ -23,19 +25,45 @@ export const getPlatformOverview = async () => {
 };
 
 export const listPlatformOrganizations = async (status?: 'PENDING' | 'APPROVED' | 'DISABLED' | 'REVOKED') => {
-  const organizations = await prisma.organization.findMany({
-    where: status ? { accessStatus: status } : undefined,
-    orderBy: [{ accessStatus: 'asc' }, { createdAt: 'desc' }], take: 200,
-    select: {
-      id: true, name: true, accessStatus: true, monthlyRequestLimit: true, createdAt: true,
-      memberships: { select: { role: true, user: { select: { name: true, email: true } } } },
-      _count: { select: { projects: true } },
-    },
-  });
+  type QueueRow = { id: string; name: string; accessStatus: 'PENDING' | 'APPROVED' | 'DISABLED' | 'REVOKED'; monthlyRequestLimit: number; createdAt: Date; projectCount: number };
+  const where = status ? Prisma.sql`WHERE o."accessStatus"::text = ${status}` : Prisma.empty;
+  // This queue is the owner's emergency control surface. Keep it independent
+  // from Prisma relation expansion and all optional analytics tables so an
+  // auxiliary failure can never hide the Approve/Disable/Revoke controls.
+  const organizations = await prisma.$queryRaw<QueueRow[]>(Prisma.sql`
+    SELECT
+      o."id"::text AS "id",
+      o."name",
+      o."accessStatus"::text AS "accessStatus",
+      o."monthlyRequestLimit",
+      o."createdAt",
+      (SELECT COUNT(*)::int FROM ${sqlTable('Project')} p WHERE p."organizationId" = o."id") AS "projectCount"
+    FROM ${sqlTable('Organization')} o
+    ${where}
+    ORDER BY
+      CASE o."accessStatus"::text WHEN 'PENDING' THEN 0 WHEN 'APPROVED' THEN 1 WHEN 'DISABLED' THEN 2 ELSE 3 END,
+      o."createdAt" DESC
+    LIMIT 200
+  `);
+  let membershipRows: { organizationId: string; role: string; name: string; email: string }[] = [];
+  try {
+    if (organizations.length === 0) return [];
+    membershipRows = await prisma.$queryRaw(Prisma.sql`
+      SELECT m."organizationId"::text AS "organizationId", m."role"::text AS "role", u."name", u."email"
+      FROM ${sqlTable('OrganizationMembership')} m
+      INNER JOIN ${sqlTable('User')} u ON u."id" = m."userId"
+      WHERE m."organizationId"::text IN (${Prisma.join(organizations.map((organization) => organization.id))})
+    `);
+  } catch {
+    // Owner identity is helpful context, never a dependency for access control.
+  }
   const priority = { PENDING: 0, APPROVED: 1, DISABLED: 2, REVOKED: 3 } as const;
-  const results = organizations.map(({ _count, ...organization }) => ({
+  const results = organizations.map((organization) => ({
     ...organization,
-    projectCount: _count.projects,
+    memberships: membershipRows.filter((membership) => membership.organizationId === organization.id).map((membership) => ({
+      role: membership.role,
+      user: { name: membership.name, email: membership.email },
+    })),
   }));
   return results.sort((left, right) => priority[left.accessStatus] - priority[right.accessStatus]);
 };

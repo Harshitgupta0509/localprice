@@ -1,5 +1,5 @@
 export class DashboardApiError extends Error {
-  constructor(public status: number, public code: string, message: string) { super(message); }
+  constructor(public status: number, public code: string, message: string, public requestId?: string) { super(message); }
 }
 
 const csrfToken = () => document.cookie.split('; ').find((entry) => entry.startsWith('localprice_csrf='))
@@ -25,6 +25,7 @@ export const api = async <T>(path: string, options: RequestInit = {}): Promise<T
     response.status,
     payload.error?.code ?? 'REQUEST_FAILED',
     payload.error?.message ?? 'The request could not be completed.',
+    payload.requestId,
   );
   return payload.data as T;
 };
