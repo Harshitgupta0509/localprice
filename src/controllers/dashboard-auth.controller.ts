@@ -21,6 +21,15 @@ export const login: RequestHandler = async (request, response) => {
   response.status(200).json({ data: result.response });
 };
 
+export const ownerLogin: RequestHandler = async (request, response) => {
+  const result = await authService.ownerLogin(request.body as LoginInput);
+  response.setHeader('Set-Cookie', [
+    sessionCookie(result.session.sessionToken, result.session.maxAgeSeconds),
+    csrfCookie(result.session.csrfToken, result.session.maxAgeSeconds),
+  ]);
+  response.status(200).json({ data: result.response });
+};
+
 export const currentSession: RequestHandler = async (request, response) => {
   const data = await authService.getCurrentSession(request.dashboardAuth.userId);
   response.status(200).json({ data: { ...data, csrfToken: undefined, expiresAt: request.dashboardAuth.expiresAt.toISOString() } });

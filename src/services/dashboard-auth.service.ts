@@ -86,6 +86,18 @@ export const login = async (input: LoginInput) => {
   return { session, response: await authResponse(user, session.csrfToken) };
 };
 
+export const ownerLogin = async (input: LoginInput) => {
+  const user = await prisma.user.findUnique({ where: { email: input.email } });
+  if (!user || !(await verifyPassword(input.password, user.passwordHash, user.passwordSalt))) {
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
+  }
+  if (!isPlatformAdminEmail(user.email)) {
+    throw new AppError(403, 'PLATFORM_ADMIN_REQUIRED', 'This account is not authorized for the LocalPrice owner console');
+  }
+  const session = await createSession(user.id);
+  return { session, response: await authResponse(user, session.csrfToken) };
+};
+
 export const authenticateSession = async (rawToken: string, now = new Date()) => {
   const session = await prisma.dashboardSession.findUnique({
     where: { tokenHash: hashOpaqueToken(rawToken) },

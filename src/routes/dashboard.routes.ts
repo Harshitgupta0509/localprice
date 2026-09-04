@@ -37,6 +37,7 @@ export const dashboardRouter = Router();
 
 dashboardRouter.post('/auth/signup', validate(signupSchema, 'body'), enforceDashboardAuthRateLimit, asyncHandler(authController.signup));
 dashboardRouter.post('/auth/login', validate(loginSchema, 'body'), enforceDashboardAuthRateLimit, asyncHandler(authController.login));
+dashboardRouter.post('/auth/owner-login', validate(loginSchema, 'body'), enforceDashboardAuthRateLimit, asyncHandler(authController.ownerLogin));
 
 dashboardRouter.use(requireDashboardSession);
 dashboardRouter.get('/auth/session', asyncHandler(authController.currentSession));

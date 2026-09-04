@@ -61,6 +61,10 @@ vi.mock('../src/lib/prisma.js', () => {
     auditEvent: {
       create: vi.fn(async ({ data }) => { const value = { ...data, id: nextId(), createdAt: new Date() }; state.auditEvents.push(value); return value; }),
       findMany: vi.fn(async () => state.auditEvents),
+      findFirst: vi.fn(async ({ where }) => [...state.auditEvents].reverse().find((event) =>
+        (!where.actorUserId || event.actorUserId === where.actorUserId)
+        && event.organizationId === where.organizationId
+        && event.action === where.action) ?? null),
     },
     apiUsageDaily: { upsert: vi.fn(async (args) => { state.usageCalls.push(args); return args; }) },
     $transaction: vi.fn(async (value) => typeof value === 'function' ? value(db) : Promise.all(value)),
@@ -105,6 +109,20 @@ describe('Phase 6 dashboard', () => {
     expect(invalid.body.error.code).toBe('INVALID_CREDENTIALS');
   });
 
+  it('allows only the configured platform owner through the owner login endpoint', async () => {
+    await request(app).post('/v1/dashboard/auth/signup').send(signupBody);
+    const owner = await request(app).post('/v1/dashboard/auth/owner-login').send({ email: signupBody.email, password: signupBody.password });
+    expect(owner.status).toBe(200);
+    expect(owner.body.data.isPlatformAdmin).toBe(true);
+
+    const clientBody = { ...signupBody, email: 'client@example.com', organizationName: 'Client Company' };
+    await request(app).post('/v1/dashboard/auth/signup').send(clientBody);
+    const client = await request(app).post('/v1/dashboard/auth/owner-login').send({ email: clientBody.email, password: clientBody.password });
+    expect(client.status).toBe(403);
+    expect(client.body.error.code).toBe('PLATFORM_ADMIN_REQUIRED');
+    expect(client.headers['set-cookie']).toBeUndefined();
+  });
+
   it('protects dashboard routes and handles expired sessions', async () => {
     expect((await request(app).get('/v1/dashboard/organizations')).status).toBe(401);
     const agent = request.agent(app);
@@ -143,6 +161,13 @@ describe('Phase 6 dashboard', () => {
     expect(response.status).toBe(200);
     expect(response.body.data).toEqual({ accessStatus: 'PENDING', requestReceived: true });
     expect(state.auditEvents.at(-1)?.action).toBe('EARLY_ACCESS_REQUESTED');
+    const repeated = await agent.post(`/v1/dashboard/organizations/${organizationId}/access-request`)
+      .set('X-CSRF-Token', signup.body.data.csrfToken);
+    expect(repeated.status).toBe(200);
+    expect(state.auditEvents.filter((event) => event.action === 'EARLY_ACCESS_REQUESTED')).toHaveLength(1);
+    const organizations = await agent.get('/v1/dashboard/organizations');
+    expect(organizations.status).toBe(200);
+    expect(organizations.body.data[0].accessRequestedAt).toBeTruthy();
   });
 
   it('keeps MEMBER access read-only and blocks API-key access to another project', async () => {

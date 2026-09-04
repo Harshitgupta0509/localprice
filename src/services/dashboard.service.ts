@@ -18,12 +18,25 @@ export const listOrganizations = async (userId: string) => {
     },
     orderBy: { createdAt: 'asc' },
   });
+  const requests = memberships.length ? await prisma.auditEvent.findMany({
+    where: {
+      organizationId: { in: memberships.map(({ organizationId }) => organizationId) },
+      action: 'EARLY_ACCESS_REQUESTED',
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { organizationId: true, createdAt: true },
+  }) : [];
+  const requestedAt = new Map<string, Date>();
+  for (const request of requests) {
+    if (!requestedAt.has(request.organizationId)) requestedAt.set(request.organizationId, request.createdAt);
+  }
   return memberships.map(({ role, organization }) => ({
     id: organization.id,
     name: organization.name,
     accessStatus: organization.accessStatus,
     role,
     projectCount: organization._count.projects,
+    accessRequestedAt: requestedAt.get(organization.id)?.toISOString() ?? null,
     createdAt: organization.createdAt.toISOString(),
   }));
 };
@@ -41,13 +54,19 @@ export const requestEarlyAccess = async (organizationId: string, actorUserId: st
     throw new AppError(403, 'ACCESS_DISABLED', 'Contact LocalPrice support about disabled access');
   }
   if (organization.accessStatus === 'PENDING') {
-    await recordAuditEvent({
-      actorUserId,
-      organizationId,
-      action: 'EARLY_ACCESS_REQUESTED',
-      resourceType: 'ORGANIZATION',
-      resourceId: organizationId,
+    const existing = await prisma.auditEvent.findFirst({
+      where: { actorUserId, organizationId, action: 'EARLY_ACCESS_REQUESTED' },
+      orderBy: { createdAt: 'desc' },
     });
+    if (!existing) {
+      await recordAuditEvent({
+        actorUserId,
+        organizationId,
+        action: 'EARLY_ACCESS_REQUESTED',
+        resourceType: 'ORGANIZATION',
+        resourceId: organizationId,
+      });
+    }
   }
   return { accessStatus: organization.accessStatus, requestReceived: organization.accessStatus === 'PENDING' };
 };

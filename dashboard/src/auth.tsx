@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from './api';
 
-export type Organization = { id: string; name: string; role: 'OWNER' | 'ADMIN' | 'MEMBER'; accessStatus: 'PENDING' | 'APPROVED' | 'DISABLED' | 'REVOKED'; projectCount?: number };
+export type Organization = { id: string; name: string; role: 'OWNER' | 'ADMIN' | 'MEMBER'; accessStatus: 'PENDING' | 'APPROVED' | 'DISABLED' | 'REVOKED'; projectCount?: number; accessRequestedAt?: string | null };
 type User = { id: string; name: string; email: string };
 type AuthState = { user: User | null; organizations: Organization[]; isPlatformAdmin: boolean; loading: boolean; refresh: () => Promise<void>; logout: () => Promise<void> };
 const AuthContext = createContext<AuthState | null>(null);

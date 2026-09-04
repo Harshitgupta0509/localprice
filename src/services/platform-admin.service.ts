@@ -2,7 +2,7 @@ import { prisma } from '../lib/prisma.js';
 import { AppError } from '../utils/app-error.js';
 import { revokeApiKey } from './api-key.service.js';
 import { setAccess, setProjectAccess, setQuota } from './access-admin.service.js';
-import { getQuota } from './early-access.service.js';
+import { calendarMonthPeriod } from './early-access.service.js';
 
 export const getPlatformOverview = async () => {
   // The operator console needs a small, dependable operational summary. Keep it
@@ -35,7 +35,43 @@ export const listPlatformOrganizations = async (status?: 'PENDING' | 'APPROVED' 
     },
   });
   const priority = { PENDING: 0, APPROVED: 1, DISABLED: 2, REVOKED: 3 } as const;
-  const results = await Promise.all(organizations.map(async (organization) => ({ ...organization, quota: await getQuota(organization.id) })));
+  const organizationIds = organizations.map(({ id }) => id);
+  const period = calendarMonthPeriod();
+  const [quotaRows, requestEvents] = organizationIds.length ? await Promise.all([
+    prisma.quotaPeriod.findMany({
+      where: { organizationId: { in: organizationIds }, periodStart: period.periodStart },
+      select: { organizationId: true, scopeKey: true, used: true },
+    }),
+    prisma.auditEvent.findMany({
+      where: { organizationId: { in: organizationIds }, action: 'EARLY_ACCESS_REQUESTED' },
+      orderBy: { createdAt: 'desc' },
+      select: { organizationId: true, createdAt: true },
+    }),
+  ]) : [[], []];
+  const latestRequest = new Map<string, Date>();
+  for (const event of requestEvents) {
+    if (!latestRequest.has(event.organizationId)) latestRequest.set(event.organizationId, event.createdAt);
+  }
+  const results = organizations.map((organization) => {
+    const rows = quotaRows.filter((row) => row.organizationId === organization.id);
+    const usage = (scopeKey: string, limit: number) => {
+      const used = rows.find((row) => row.scopeKey === scopeKey)?.used ?? 0;
+      return { limit, used, remaining: Math.max(0, limit - used) };
+    };
+    return {
+      ...organization,
+      accessRequestedAt: latestRequest.get(organization.id)?.toISOString() ?? null,
+      quota: {
+        ...period,
+        organization: usage('organization', organization.monthlyRequestLimit),
+        projects: organization.projects.map((project) => ({
+          id: project.id,
+          name: project.name,
+          ...usage(project.id, project.monthlyRequestLimit),
+        })),
+      },
+    };
+  });
   return results.sort((left, right) => priority[left.accessStatus] - priority[right.accessStatus]);
 };
 
