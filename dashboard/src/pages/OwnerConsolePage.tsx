@@ -21,7 +21,7 @@ export function OwnerConsolePage() {
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<string | null>(null);
 
   const selectedOrganization = useMemo(
-    () => organizations.find((organization) => organization.id === selectedOrganizationId) ?? organizations[0],
+    () => selectedOrganizationId ? organizations.find((organization) => organization.id === selectedOrganizationId) : undefined,
     [organizations, selectedOrganizationId],
   );
 
@@ -70,7 +70,7 @@ export function OwnerConsolePage() {
   ];
 
   return <main className="main owner-console">
-    <PageHeader title="Owner Console" description="Approve Early Access, set durable monthly quotas, and stop a project or key immediately." />
+    <PageHeader title="Owner Console" description="Approve Early Access, set durable monthly quotas, and stop a project or key immediately." action={<a className="button" href="/app">Client dashboard</a>} />
     {error && <ErrorNotice message={error} />}
     <div className="metric-grid">{metricCards.map(([label, value]) => <Card key={String(label)}><small>{label}</small><strong className="metric">{value ?? '—'}</strong></Card>)}</div>
 
@@ -80,7 +80,7 @@ export function OwnerConsolePage() {
         const owner = organization.memberships.find((membership) => membership.role === 'OWNER')?.user;
         const open = selectedOrganization?.id === organization.id;
         return <tr key={organization.id} className={open ? 'selected-row' : undefined}>
-          <td><button className="owner-org-button" onClick={() => setSelectedOrganizationId(organization.id)}><strong>{organization.name}</strong><small>{organization.projects.length} project{organization.projects.length === 1 ? '' : 's'}</small></button></td>
+          <td><button className="owner-org-button" onClick={() => setSelectedOrganizationId(organization.id)}><strong>{organization.name}</strong><small>Manage {organization.projects.length} project{organization.projects.length === 1 ? '' : 's'} →</small></button></td>
           <td>{owner ? <><strong>{owner.name}</strong><small>{owner.email}</small></> : '—'}</td>
           <td><Status value={organization.accessStatus} /></td>
           <td><strong>{organization.monthlyRequestLimit.toLocaleString()}</strong><small>per month</small><button className="text-button" disabled={Boolean(busyPath)} onClick={() => setQuota(organization.name, `/admin/organizations/${organization.id}/quota`, organization.monthlyRequestLimit)}>Adjust</button></td>

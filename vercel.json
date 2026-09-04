@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run dashboard:build",
+  "buildCommand": "npm run prisma:generate && npm run dashboard:build",
   "outputDirectory": "dist-dashboard",
   "rewrites": [
     {

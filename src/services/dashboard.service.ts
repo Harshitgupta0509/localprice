@@ -28,6 +28,30 @@ export const listOrganizations = async (userId: string) => {
   }));
 };
 
+export const requestEarlyAccess = async (organizationId: string, actorUserId: string) => {
+  const organization = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: { id: true, accessStatus: true },
+  });
+  if (!organization) throw new AppError(404, 'RESOURCE_NOT_FOUND', 'Organization not found');
+  if (organization.accessStatus === 'REVOKED') {
+    throw new AppError(403, 'ACCESS_REVOKED', 'Revoked access cannot be requested again from the dashboard');
+  }
+  if (organization.accessStatus === 'DISABLED') {
+    throw new AppError(403, 'ACCESS_DISABLED', 'Contact LocalPrice support about disabled access');
+  }
+  if (organization.accessStatus === 'PENDING') {
+    await recordAuditEvent({
+      actorUserId,
+      organizationId,
+      action: 'EARLY_ACCESS_REQUESTED',
+      resourceType: 'ORGANIZATION',
+      resourceId: organizationId,
+    });
+  }
+  return { accessStatus: organization.accessStatus, requestReceived: organization.accessStatus === 'PENDING' };
+};
+
 export const getOverview = async (organizationId: string) => {
   const monthStart = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
   const [activeProjects, quotesCreated, http, operations, recentActivity] = await Promise.all([

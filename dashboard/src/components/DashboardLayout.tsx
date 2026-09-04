@@ -12,13 +12,42 @@ export const useDashboard = () => {
   return value;
 };
 
+function AccessNotice({ organization, refreshStatus }: { organization: Organization; refreshStatus: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const pending = organization.accessStatus === 'PENDING';
+  const requestApproval = async () => {
+    try {
+      setBusy(true); setMessage('');
+      await api(`/organizations/${organization.id}/access-request`, { method: 'POST' });
+      setMessage('Your approval request has been sent to the LocalPrice owner.');
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : 'Unable to send the approval request.');
+    } finally { setBusy(false); }
+  };
+  const checkStatus = async () => {
+    try { setBusy(true); setMessage(''); await refreshStatus(); }
+    catch { setMessage('Unable to refresh access status.'); }
+    finally { setBusy(false); }
+  };
+
+  return <section className={`access-banner access-${organization.accessStatus.toLowerCase()}`} role="status">
+    <div className="access-icon">{pending ? '⌛' : '!'}</div>
+    <div><span className="eyebrow">Early Access</span><h2>{pending ? 'Approval request pending' : `Workspace ${organization.accessStatus.toLowerCase()}`}</h2>
+      <p>{pending ? 'You can prepare projects now. API key creation unlocks only after a LocalPrice owner approves this organization and assigns a monthly quota.' : 'API requests and new key creation are unavailable. Contact LocalPrice support if you believe this is unexpected.'}</p>
+      {message && <small className="access-message">{message}</small>}
+    </div>
+    <div className="access-actions">{pending && <button className="button primary" disabled={busy} onClick={() => void requestApproval()}>{busy ? 'Sending…' : 'Send approval request'}</button>}<button className="button" disabled={busy} onClick={() => void checkStatus()}>Check status</button></div>
+  </section>;
+}
+
 const links = [
   ['/app', 'Overview', '⌂'], ['/app/projects', 'Projects', '▦'], ['/app/api-keys', 'API Keys', '⌘'],
   ['/app/pricing-rules', 'Pricing Rules', '◇'], ['/app/quotes', 'Quotes', '◎'], ['/app/usage', 'Usage & Analytics', '↗'], ['/app/feedback', 'Feedback', '◇'], ['/app/settings', 'Settings', '⚙'],
 ];
 
 export function DashboardLayout() {
-  const { user, organizations, logout, isPlatformAdmin } = useAuth();
+  const { user, organizations, logout, isPlatformAdmin, refresh } = useAuth();
   const navigate = useNavigate();
   const stored = localStorage.getItem('localprice_organization');
   const [organizationId, setOrganizationId] = useState(stored ?? organizations[0]?.id ?? '');
@@ -47,6 +76,6 @@ export function DashboardLayout() {
       {isPlatformAdmin && <nav><NavLink to="/owner" className="nav-link"><span>◈</span>Owner Console</NavLink></nav>}
       <div className="sidebar-foot"><div className="avatar">{user?.name.slice(0, 1).toUpperCase()}</div><div><strong>{user?.name}</strong><small>{user?.email}</small></div><button className="icon-button" title="Log out" onClick={() => void logout().then(() => navigate('/login'))}>↪</button></div>
     </aside>
-    <main className="main"><DashboardContext.Provider value={context}>{organization.accessStatus !== 'APPROVED' && <div className="notice" role="status"><strong>Early Access: {organization.accessStatus}</strong><p>You can configure your workspace, but API keys cannot be created or used until a LocalPrice administrator approves access.</p></div>}<Outlet /></DashboardContext.Provider></main>
+    <main className="main"><DashboardContext.Provider value={context}>{organization.accessStatus !== 'APPROVED' && <AccessNotice organization={organization} refreshStatus={refresh} />}<Outlet /></DashboardContext.Provider></main>
   </div>;
 }

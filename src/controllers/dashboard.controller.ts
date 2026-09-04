@@ -8,6 +8,13 @@ export const listOrganizations: RequestHandler = async (request, response) => {
   response.json({ data: await dashboardService.listOrganizations(request.dashboardAuth.userId) });
 };
 
+export const requestEarlyAccess: RequestHandler = async (request, response) => {
+  response.json({ data: await dashboardService.requestEarlyAccess(
+    request.dashboardOrganization.organizationId,
+    request.dashboardAuth.userId,
+  ) });
+};
+
 export const overview: RequestHandler = async (request, response) => {
   response.json({ data: await dashboardService.getOverview(request.dashboardOrganization.organizationId) });
 };

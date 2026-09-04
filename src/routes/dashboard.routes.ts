@@ -54,6 +54,7 @@ dashboardRouter.post('/admin/organizations/:organizationId/projects/:projectId/a
 
 const organizationRead = [validate(organizationParamsSchema, 'params'), requireOrganizationRole()] as const;
 const organizationWrite = [validate(organizationParamsSchema, 'params'), requireOrganizationRole('OWNER', 'ADMIN'), requireCsrf] as const;
+dashboardRouter.post('/organizations/:organizationId/access-request', ...organizationWrite, asyncHandler(dashboardController.requestEarlyAccess));
 dashboardRouter.get('/organizations/:organizationId/analytics', ...organizationRead, asyncHandler(async (req, res) => {
   res.json({ data: await getAnalytics(req.dashboardOrganization.organizationId) });
 }));

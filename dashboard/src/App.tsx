@@ -18,7 +18,7 @@ export function App() {
   return <Routes>
     <Route path="/login" element={user ? <Navigate to="/app" /> : <AuthPage mode="login" />} />
     <Route path="/signup" element={user ? <Navigate to="/app" /> : <AuthPage mode="signup" />} />
-    <Route path="/owner" element={user && isPlatformAdmin ? <OwnerConsolePage /> : <Navigate to="/" replace />} />
+    <Route path="/owner" element={!user ? <Navigate to="/login" replace /> : isPlatformAdmin ? <OwnerConsolePage /> : <Navigate to="/app" replace />} />
     <Route path="app" element={user ? <DashboardLayout /> : <Navigate to="/login" replace />}>
       <Route index element={<OverviewPage />} />
       <Route path="projects" element={<ProjectsPage />} />

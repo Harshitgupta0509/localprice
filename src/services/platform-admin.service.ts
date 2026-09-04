@@ -34,7 +34,9 @@ export const listPlatformOrganizations = async (status?: 'PENDING' | 'APPROVED' 
       } },
     },
   });
-  return Promise.all(organizations.map(async (organization) => ({ ...organization, quota: await getQuota(organization.id) })));
+  const priority = { PENDING: 0, APPROVED: 1, DISABLED: 2, REVOKED: 3 } as const;
+  const results = await Promise.all(organizations.map(async (organization) => ({ ...organization, quota: await getQuota(organization.id) })));
+  return results.sort((left, right) => priority[left.accessStatus] - priority[right.accessStatus]);
 };
 
 export const changeOrganizationAccess = (organizationId: string, status: 'APPROVED' | 'DISABLED' | 'REVOKED', operator: string) => setAccess(organizationId, status, operator);

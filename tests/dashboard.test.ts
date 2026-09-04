@@ -25,6 +25,7 @@ vi.mock('../src/lib/prisma.js', () => {
     },
     organization: {
       create: vi.fn(async ({ data }) => { const value = { ...data, id: nextId(), createdAt: new Date(), updatedAt: new Date() }; state.organizations.set(value.id, value); return value; }),
+      findUnique: vi.fn(async ({ where }) => state.organizations.get(where.id) ?? null),
       update: vi.fn(async ({ where, data }) => { const value = { ...state.organizations.get(where.id), ...data }; state.organizations.set(where.id, value); return value; }),
     },
     organizationMembership: {
@@ -131,6 +132,17 @@ describe('Phase 6 dashboard', () => {
     expect(state.auditEvents[0].action).toBe('PROJECT_CREATED');
     const denied = await agent.get('/v1/dashboard/organizations/99999999-0000-4000-8000-000000000999/projects');
     expect(denied.status).toBe(404);
+  });
+
+  it('lets a pending organization explicitly send an approval request', async () => {
+    const agent = request.agent(app);
+    const signup = await agent.post('/v1/dashboard/auth/signup').send(signupBody);
+    const organizationId = signup.body.data.memberships[0].organization.id;
+    const response = await agent.post(`/v1/dashboard/organizations/${organizationId}/access-request`)
+      .set('X-CSRF-Token', signup.body.data.csrfToken);
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({ accessStatus: 'PENDING', requestReceived: true });
+    expect(state.auditEvents.at(-1)?.action).toBe('EARLY_ACCESS_REQUESTED');
   });
 
   it('keeps MEMBER access read-only and blocks API-key access to another project', async () => {

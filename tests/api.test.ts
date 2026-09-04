@@ -213,6 +213,16 @@ describe('LocalPrice API', () => {
     expect(response.headers['access-control-allow-methods']).toContain('PATCH');
   });
 
+  it('allows the dashboard on the request own deployment origin', async () => {
+    const response = await request(app).options('/v1/dashboard/auth/signup')
+      .set('Origin', 'https://localprice-preview.vercel.app')
+      .set('X-Forwarded-Host', 'localprice-preview.vercel.app')
+      .set('X-Forwarded-Proto', 'https')
+      .set('Access-Control-Request-Method', 'POST');
+    expect(response.status).toBe(204);
+    expect(response.headers['access-control-allow-origin']).toBe('https://localprice-preview.vercel.app');
+  });
+
   it('preserves a safe caller request ID and includes it in errors', async () => {
     const response = await request(app)
       .post('/v1/prices/quote')

@@ -36,24 +36,34 @@ export const createApp = () => {
     },
   }));
   app.use(helmet({ contentSecurityPolicy: false }));
-  app.use(cors({
-    origin: (origin, callback) => {
-      if (!origin || allowedOrigins.has(origin)) return callback(null, true);
-      return callback(new AppError(403, 'CORS_ORIGIN_DENIED', 'Browser origin is not allowed'));
-    },
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'X-Request-Id', 'X-CSRF-Token'],
-    exposedHeaders: [
-      'X-Request-Id',
-      'RateLimit-Limit',
-      'RateLimit-Remaining',
-      'RateLimit-Reset',
-      'Retry-After',
-      'Idempotency-Replayed',
-    ],
-    maxAge: 600,
-    credentials: true,
-  }));
+  app.use((request, response, next) => {
+    const forwardedHost = request.get('x-forwarded-host')?.split(',')[0]?.trim();
+    const forwardedProtocol = request.get('x-forwarded-proto')?.split(',')[0]?.trim();
+    const requestHost = forwardedHost || request.get('host');
+    const requestProtocol = forwardedProtocol || request.protocol;
+    const sameOrigin = requestHost ? `${requestProtocol}://${requestHost}` : undefined;
+
+    cors({
+      origin: (origin, callback) => {
+        // The dashboard and API are deployed together. Their exact current host
+        // is always safe, even when Vercel assigns a new deployment hostname.
+        if (!origin || origin === sameOrigin || allowedOrigins.has(origin)) return callback(null, true);
+        return callback(new AppError(403, 'CORS_ORIGIN_DENIED', 'Browser origin is not allowed'));
+      },
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'X-Request-Id', 'X-CSRF-Token'],
+      exposedHeaders: [
+        'X-Request-Id',
+        'RateLimit-Limit',
+        'RateLimit-Remaining',
+        'RateLimit-Reset',
+        'Retry-After',
+        'Idempotency-Replayed',
+      ],
+      maxAge: 600,
+      credentials: true,
+    })(request, response, next);
+  });
   app.use('/v1/prices', requestMetrics);
   app.use(express.json({ limit: env.REQUEST_BODY_LIMIT }));
 
