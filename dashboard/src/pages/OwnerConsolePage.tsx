@@ -42,13 +42,12 @@ export function OwnerConsolePage() {
   const refresh = async () => {
     setError('');
     setLoading(true);
-    try {
-      const [summary, organizationList] = await Promise.all([api<Overview>('/admin/overview'), api<Organization[]>('/admin/organizations')]);
-      setOverview(summary);
-      setOrganizations(organizationList);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to load owner controls.');
-    } finally { setLoading(false); }
+    const [summary, organizationList] = await Promise.allSettled([api<Overview>('/admin/overview'), api<Organization[]>('/admin/organizations')]);
+    if (summary.status === 'fulfilled') setOverview(summary.value);
+    if (organizationList.status === 'fulfilled') setOrganizations(organizationList.value);
+    const failure = organizationList.status === 'rejected' ? organizationList.reason : summary.status === 'rejected' ? summary.reason : null;
+    if (failure) setError(failure instanceof Error ? failure.message : 'Unable to load some owner controls.');
+    setLoading(false);
   };
 
   useEffect(() => { void refresh(); }, []);

@@ -23,6 +23,7 @@ export const getPlatformOverview = async () => {
 };
 
 export const listPlatformOrganizations = async (status?: 'PENDING' | 'APPROVED' | 'DISABLED' | 'REVOKED') => {
+  const period = calendarMonthPeriod();
   const organizations = await prisma.organization.findMany({
     where: status ? { accessStatus: status } : undefined,
     orderBy: [{ accessStatus: 'asc' }, { createdAt: 'desc' }], take: 200,
@@ -32,39 +33,32 @@ export const listPlatformOrganizations = async (status?: 'PENDING' | 'APPROVED' 
       projects: { select: { id: true, name: true, status: true, disabledByAdmin: true, monthlyRequestLimit: true, createdAt: true,
         apiKeys: { select: { id: true, keyPrefix: true, mode: true, status: true, lastUsedAt: true, createdAt: true } },
       } },
+      quotaPeriods: {
+        where: { periodStart: period.periodStart },
+        select: { scopeKey: true, used: true },
+      },
+      auditEvents: {
+        where: { action: 'EARLY_ACCESS_REQUESTED' },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+        select: { createdAt: true },
+      },
     },
   });
   const priority = { PENDING: 0, APPROVED: 1, DISABLED: 2, REVOKED: 3 } as const;
-  const organizationIds = organizations.map(({ id }) => id);
-  const period = calendarMonthPeriod();
-  const [quotaRows, requestEvents] = organizationIds.length ? await Promise.all([
-    prisma.quotaPeriod.findMany({
-      where: { organizationId: { in: organizationIds }, periodStart: period.periodStart },
-      select: { organizationId: true, scopeKey: true, used: true },
-    }),
-    prisma.auditEvent.findMany({
-      where: { organizationId: { in: organizationIds }, action: 'EARLY_ACCESS_REQUESTED' },
-      orderBy: { createdAt: 'desc' },
-      select: { organizationId: true, createdAt: true },
-    }),
-  ]) : [[], []];
-  const latestRequest = new Map<string, Date>();
-  for (const event of requestEvents) {
-    if (!latestRequest.has(event.organizationId)) latestRequest.set(event.organizationId, event.createdAt);
-  }
   const results = organizations.map((organization) => {
-    const rows = quotaRows.filter((row) => row.organizationId === organization.id);
+    const { quotaPeriods: rows, auditEvents, ...details } = organization;
     const usage = (scopeKey: string, limit: number) => {
       const used = rows.find((row) => row.scopeKey === scopeKey)?.used ?? 0;
       return { limit, used, remaining: Math.max(0, limit - used) };
     };
     return {
-      ...organization,
-      accessRequestedAt: latestRequest.get(organization.id)?.toISOString() ?? null,
+      ...details,
+      accessRequestedAt: auditEvents[0]?.createdAt.toISOString() ?? null,
       quota: {
         ...period,
-        organization: usage('organization', organization.monthlyRequestLimit),
-        projects: organization.projects.map((project) => ({
+        organization: usage('organization', details.monthlyRequestLimit),
+        projects: details.projects.map((project) => ({
           id: project.id,
           name: project.name,
           ...usage(project.id, project.monthlyRequestLimit),
