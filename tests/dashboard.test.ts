@@ -66,6 +66,9 @@ vi.mock('../src/lib/prisma.js', () => {
         && event.organizationId === where.organizationId
         && event.action === where.action) ?? null),
     },
+    accessAudit: {
+      create: vi.fn(async ({ data }) => ({ ...data, id: nextId(), createdAt: new Date() })),
+    },
     apiUsageDaily: { upsert: vi.fn(async (args) => { state.usageCalls.push(args); return args; }) },
     $transaction: vi.fn(async (value) => typeof value === 'function' ? value(db) : Promise.all(value)),
   };
@@ -204,6 +207,22 @@ describe('Phase 6 dashboard', () => {
     expect(list.body.data[0].maskedKey).toContain('••••');
     await agent.post(`/v1/dashboard/organizations/${organizationId}/projects/${project.body.data.id}/api-keys/${created.body.data.id}/revoke`).set('X-CSRF-Token', csrf);
     await expect(authenticateApiKey(created.body.data.key)).rejects.toMatchObject({ code: 'API_KEY_REVOKED' });
+  });
+
+  it('lets the platform owner create a one-time client API key after approval', async () => {
+    const agent = request.agent(app);
+    const signup = await agent.post('/v1/dashboard/auth/signup').send(signupBody);
+    const organizationId = signup.body.data.memberships[0].organization.id;
+    const csrf = signup.body.data.csrfToken;
+    state.organizations.get(organizationId).accessStatus = 'APPROVED';
+    const project = await agent.post(`/v1/dashboard/organizations/${organizationId}/projects`)
+      .set('X-CSRF-Token', csrf).send({ name: 'Owner-managed API' });
+    const created = await agent.post(`/v1/dashboard/admin/organizations/${organizationId}/projects/${project.body.data.id}/api-keys`)
+      .set('X-CSRF-Token', csrf).send({ mode: 'TEST' });
+    expect(created.status).toBe(201);
+    expect(created.body.data.key).toMatch(/^lp_test_/);
+    expect(created.body.data.mode).toBe('TEST');
+    expect([...state.apiKeys.values()]).toHaveLength(1);
   });
 
   it('applies project defaults while request constraints take precedence', async () => {

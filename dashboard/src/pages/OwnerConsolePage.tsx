@@ -6,9 +6,12 @@ import { Card, Empty, ErrorNotice, Status } from '../components/Ui';
 type AccessStatus = 'PENDING' | 'APPROVED' | 'DISABLED' | 'REVOKED';
 type ApiKey = { id: string; keyPrefix: string; mode: 'TEST' | 'LIVE'; status: 'ACTIVE' | 'REVOKED'; lastUsedAt: string | null; createdAt: string };
 type Project = { id: string; name: string; status: 'ACTIVE' | 'ARCHIVED'; disabledByAdmin: boolean; monthlyRequestLimit: number; apiKeys: ApiKey[] };
-type Organization = {
-  id: string; name: string; accessStatus: AccessStatus; monthlyRequestLimit: number; createdAt: string; accessRequestedAt: string | null;
-  memberships: { role: string; user: { name: string; email: string } }[]; projects: Project[];
+type OrganizationSummary = {
+  id: string; name: string; accessStatus: AccessStatus; monthlyRequestLimit: number; createdAt: string; projectCount: number;
+  memberships: { role: string; user: { name: string; email: string } }[];
+};
+type Organization = OrganizationSummary & {
+  accessRequestedAt: string | null; projects: Project[];
   quota: { organization: { used: number; remaining: number; limit: number }; projects: { id: string; used: number; remaining: number; limit: number }[] };
 };
 type Overview = { adoption: { organizations: number; approvedOrganizations: number; activeProjects: number; activeKeys: number }; access: { pendingOrganizations: number; restrictedOrganizations: number } };
@@ -18,31 +21,35 @@ const filters: Filter[] = ['ALL', 'PENDING', 'APPROVED', 'DISABLED', 'REVOKED'];
 
 export function OwnerConsolePage() {
   const { user, logout } = useAuth();
-  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [organizations, setOrganizations] = useState<OrganizationSummary[]>([]);
   const [overview, setOverview] = useState<Overview>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [busyPath, setBusyPath] = useState('');
   const [filter, setFilter] = useState<Filter>('PENDING');
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<string | null>(null);
+  const [selectedOrganization, setSelectedOrganization] = useState<Organization>();
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [secret, setSecret] = useState('');
 
   const visibleOrganizations = useMemo(() => {
     const matches = filter === 'ALL' ? organizations : organizations.filter((organization) => organization.accessStatus === filter);
     return [...matches].sort((left, right) => {
-      if (left.accessStatus === 'PENDING' && right.accessStatus === 'PENDING' && Boolean(left.accessRequestedAt) !== Boolean(right.accessRequestedAt)) return left.accessRequestedAt ? -1 : 1;
       return new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime();
     });
   }, [organizations, filter]);
 
-  const selectedOrganization = useMemo(
-    () => selectedOrganizationId ? organizations.find((organization) => organization.id === selectedOrganizationId) : undefined,
-    [organizations, selectedOrganizationId],
-  );
+  const loadOrganization = async (organizationId: string) => {
+    setSelectedOrganizationId(organizationId); setDetailLoading(true); setError('');
+    try { setSelectedOrganization(await api<Organization>(`/admin/organizations/${organizationId}`)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to load customer workspace.'); setSelectedOrganization(undefined); }
+    finally { setDetailLoading(false); }
+  };
 
   const refresh = async () => {
     setError('');
     setLoading(true);
-    const [summary, organizationList] = await Promise.allSettled([api<Overview>('/admin/overview'), api<Organization[]>('/admin/organizations')]);
+    const [summary, organizationList] = await Promise.allSettled([api<Overview>('/admin/overview'), api<OrganizationSummary[]>('/admin/organizations')]);
     if (summary.status === 'fulfilled') setOverview(summary.value);
     if (organizationList.status === 'fulfilled') setOrganizations(organizationList.value);
     const failure = organizationList.status === 'rejected' ? organizationList.reason : summary.status === 'rejected' ? summary.reason : null;
@@ -58,7 +65,20 @@ export function OwnerConsolePage() {
       setError(''); setBusyPath(path);
       await api(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
       await refresh();
+      if (selectedOrganizationId) await loadOrganization(selectedOrganizationId);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Action failed.'); }
+    finally { setBusyPath(''); }
+  };
+
+  const createKey = async (organizationId: string, projectId: string, mode: 'TEST' | 'LIVE') => {
+    const path = `/admin/organizations/${organizationId}/projects/${projectId}/api-keys`;
+    try {
+      setError(''); setBusyPath(path);
+      const result = await api<{ key: string }>(path, { method: 'POST', body: JSON.stringify({ mode }) });
+      setSecret(result.key);
+      await loadOrganization(organizationId);
+      await refresh();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to create API key.'); }
     finally { setBusyPath(''); }
   };
 
@@ -93,13 +113,13 @@ export function OwnerConsolePage() {
         <div className="owner-section-heading"><div><h2>Customer access</h2><p className="muted">New applications appear in the pending queue. Approval unlocks project-scoped API key creation.</p></div><div className="owner-filters" aria-label="Filter customer access">{filters.map((value) => <button key={value} className={filter === value ? 'filter-chip active' : 'filter-chip'} onClick={() => setFilter(value)}>{value === 'ALL' ? 'All customers' : value.toLowerCase()}</button>)}</div></div>
         {loading && organizations.length === 0 ? <div className="owner-loading"><span className="loader" />Loading customer requests…</div> : visibleOrganizations.length === 0 ? <Empty>{filter === 'PENDING' ? 'No pending access requests.' : `No ${filter.toLowerCase()} organizations.`}</Empty> : <div className="table-wrap"><table className="owner-table"><thead><tr><th>Customer</th><th>Request</th><th>Status</th><th>Monthly quota</th><th>Usage</th><th>Decision</th></tr></thead><tbody>{visibleOrganizations.map((organization) => {
           const owner = organization.memberships.find((membership) => membership.role === 'OWNER')?.user;
-          const open = selectedOrganization?.id === organization.id;
+          const open = selectedOrganizationId === organization.id;
           return <tr key={organization.id} className={open ? 'selected-row' : undefined}>
-            <td><button className="owner-org-button" onClick={() => setSelectedOrganizationId(organization.id)}><strong>{organization.name}</strong><small>{owner?.name ?? 'Owner unavailable'} · {owner?.email ?? 'No email'}</small><small>Manage workspace →</small></button></td>
-            <td>{organization.accessRequestedAt ? <><strong>Submitted</strong><small>{new Date(organization.accessRequestedAt).toLocaleString()}</small></> : <><span className="muted">Not submitted</span><small>Account created {new Date(organization.createdAt).toLocaleDateString()}</small></>}</td>
+            <td><button className="owner-org-button" onClick={() => void loadOrganization(organization.id)}><strong>{organization.name}</strong><small>{owner?.name ?? 'Owner unavailable'} · {owner?.email ?? 'No email'}</small><small>Manage workspace →</small></button></td>
+            <td><strong>{organization.accessStatus === 'PENDING' ? 'Awaiting review' : 'Reviewed'}</strong><small>Account created {new Date(organization.createdAt).toLocaleDateString()}</small></td>
             <td><Status value={organization.accessStatus} /></td>
             <td><strong>{organization.monthlyRequestLimit.toLocaleString()}</strong><small>successful operations</small><button className="text-button" disabled={Boolean(busyPath)} onClick={() => setQuota(organization.name, `/admin/organizations/${organization.id}/quota`, organization.monthlyRequestLimit)}>Adjust quota</button></td>
-            <td><strong>{organization.quota.organization.used.toLocaleString()} used</strong><small>{organization.quota.organization.remaining.toLocaleString()} remaining</small></td>
+            <td><strong>{organization.projectCount.toLocaleString()} project{organization.projectCount === 1 ? '' : 's'}</strong><small>Open to manage keys</small></td>
             <td><div className="owner-actions">
               {organization.accessStatus !== 'APPROVED' && organization.accessStatus !== 'REVOKED' && <button className="button primary compact" disabled={Boolean(busyPath)} onClick={() => void perform(`Approve ${organization.name}`, `/admin/organizations/${organization.id}/access`, { status: 'APPROVED' })}>Approve</button>}
               {organization.accessStatus === 'APPROVED' && <button className="button compact" disabled={Boolean(busyPath)} onClick={() => void perform(`Disable ${organization.name}`, `/admin/organizations/${organization.id}/access`, { status: 'DISABLED' })}>Disable</button>}
@@ -109,18 +129,20 @@ export function OwnerConsolePage() {
         })}</tbody></table></div>}
       </Card>
 
-      {selectedOrganization && <Card className="owner-detail-card">
-        <div className="row between owner-section-heading"><div><span className="eyebrow">Workspace controls</span><h2>{selectedOrganization.name}</h2><p className="muted">Projects and credentials remain independently controllable after organization approval.</p></div><button className="button ghost" onClick={() => setSelectedOrganizationId(null)}>Close</button></div>
+      {detailLoading && <Card className="owner-detail-card"><div className="owner-loading"><span className="loader" />Loading customer workspace…</div></Card>}
+      {selectedOrganization && !detailLoading && <Card className="owner-detail-card">
+        <div className="row between owner-section-heading"><div><span className="eyebrow">Workspace controls</span><h2>{selectedOrganization.name}</h2><p className="muted">Approve the organization before creating keys. Newly generated secrets are shown only once.</p></div><button className="button ghost" onClick={() => { setSelectedOrganizationId(null); setSelectedOrganization(undefined); }}>Close</button></div>
         {selectedOrganization.projects.length === 0 ? <Empty>No project exists yet. The client can create one before or after approval.</Empty> : <div className="project-admin-list">{selectedOrganization.projects.map((project) => {
           const quota = selectedOrganization.quota.projects.find((entry) => entry.id === project.id);
           const projectPath = `/admin/organizations/${selectedOrganization.id}/projects/${project.id}`;
           return <section className="project-admin-card" key={project.id}>
-            <div className="row between"><div><h3>{project.name}</h3><div className="row"><Status value={project.disabledByAdmin ? 'DISABLED' : project.status} /><small>{project.monthlyRequestLimit.toLocaleString()} operations/month</small></div></div><div className="owner-actions"><button className="text-button" disabled={Boolean(busyPath)} onClick={() => setQuota(project.name, `${projectPath}/quota`, project.monthlyRequestLimit)}>Adjust quota</button><button className={project.disabledByAdmin ? 'text-button' : 'text-button danger'} disabled={Boolean(busyPath)} onClick={() => void perform(`${project.disabledByAdmin ? 'Enable' : 'Disable'} ${project.name}`, `${projectPath}/access`, { status: project.disabledByAdmin ? 'ACTIVE' : 'ARCHIVED' })}>{project.disabledByAdmin ? 'Enable project' : 'Disable project'}</button></div></div>
+            <div className="row between"><div><h3>{project.name}</h3><div className="row"><Status value={project.disabledByAdmin ? 'DISABLED' : project.status} /><small>{project.monthlyRequestLimit.toLocaleString()} operations/month</small></div></div><div className="owner-actions">{selectedOrganization.accessStatus === 'APPROVED' && project.status === 'ACTIVE' && !project.disabledByAdmin && <><button className="button compact" disabled={Boolean(busyPath)} onClick={() => void createKey(selectedOrganization.id, project.id, 'TEST')}>Create TEST key</button><button className="button primary compact" disabled={Boolean(busyPath)} onClick={() => void createKey(selectedOrganization.id, project.id, 'LIVE')}>Create LIVE key</button></>}<button className="text-button" disabled={Boolean(busyPath)} onClick={() => setQuota(project.name, `${projectPath}/quota`, project.monthlyRequestLimit)}>Adjust quota</button><button className={project.disabledByAdmin ? 'text-button' : 'text-button danger'} disabled={Boolean(busyPath)} onClick={() => void perform(`${project.disabledByAdmin ? 'Enable' : 'Disable'} ${project.name}`, `${projectPath}/access`, { status: project.disabledByAdmin ? 'ACTIVE' : 'ARCHIVED' })}>{project.disabledByAdmin ? 'Enable project' : 'Disable project'}</button></div></div>
             <div className="project-admin-meta"><span><b>{quota?.used ?? 0}</b> used</span><span><b>{quota?.remaining ?? project.monthlyRequestLimit}</b> remaining</span><span><b>{project.apiKeys.filter((key) => key.status === 'ACTIVE').length}</b> active keys</span></div>
             {project.apiKeys.length ? <div className="key-admin-list">{project.apiKeys.map((key) => <div key={key.id} className="key-admin-row"><div><code>{key.keyPrefix}…</code><small>Created {new Date(key.createdAt).toLocaleDateString()} · {key.lastUsedAt ? `last used ${new Date(key.lastUsedAt).toLocaleString()}` : 'never used'}</small></div><div className="row"><Status value={key.mode} /><Status value={key.status} />{key.status === 'ACTIVE' && <button className="text-button danger" disabled={Boolean(busyPath)} onClick={() => void perform(`Revoke ${key.keyPrefix}…`, `${projectPath}/api-keys/${key.id}/revoke`)}>Revoke key</button>}</div></div>)}</div> : <p className="muted project-empty">No API keys have been created for this project.</p>}
           </section>;
         })}</div>}
       </Card>}
+      {secret && <div className="secret-modal"><Card><Status value="Shown once" /><h2>Copy the client API key now</h2><p>This secret cannot be recovered after this window is closed. Send it to the client through a secure channel.</p><code>{secret}</code><div className="row"><button className="button primary" onClick={() => void navigator.clipboard.writeText(secret)}>Copy API key</button><button className="button ghost" onClick={() => setSecret('')}>I have saved it</button></div></Card></div>}
     </main>
   </div>;
 }

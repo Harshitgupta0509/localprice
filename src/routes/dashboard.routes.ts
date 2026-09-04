@@ -47,10 +47,12 @@ dashboardRouter.get('/organizations', asyncHandler(dashboardController.listOrgan
 // Platform-owner routes remain separate from customer organization authorization.
 dashboardRouter.get('/admin/overview', requirePlatformAdmin, asyncHandler(dashboardController.platformOverview));
 dashboardRouter.get('/admin/organizations', requirePlatformAdmin, validate(platformOrganizationQuerySchema, 'query'), asyncHandler(dashboardController.platformOrganizations));
+dashboardRouter.get('/admin/organizations/:organizationId', requirePlatformAdmin, validate(organizationParamsSchema, 'params'), asyncHandler(dashboardController.platformOrganization));
 dashboardRouter.post('/admin/organizations/:organizationId/access', requirePlatformAdmin, requireCsrf, validate(organizationParamsSchema, 'params'), validate(platformAccessSchema, 'body'), asyncHandler(dashboardController.platformOrganizationAccess));
 dashboardRouter.patch('/admin/organizations/:organizationId/quota', requirePlatformAdmin, requireCsrf, validate(organizationParamsSchema, 'params'), validate(platformQuotaSchema, 'body'), asyncHandler(dashboardController.platformOrganizationQuota));
 dashboardRouter.post('/admin/organizations/:organizationId/projects/:projectId/access', requirePlatformAdmin, requireCsrf, validate(projectParamsSchema, 'params'), validate(platformProjectAccessSchema, 'body'), asyncHandler(dashboardController.platformProjectAccess));
 dashboardRouter.patch('/admin/organizations/:organizationId/projects/:projectId/quota', requirePlatformAdmin, requireCsrf, validate(projectParamsSchema, 'params'), validate(platformQuotaSchema, 'body'), asyncHandler(dashboardController.platformProjectQuota));
+dashboardRouter.post('/admin/organizations/:organizationId/projects/:projectId/api-keys', requirePlatformAdmin, requireCsrf, validate(projectParamsSchema, 'params'), validate(apiKeyCreateSchema, 'body'), asyncHandler(dashboardController.platformApiKeyCreate));
 dashboardRouter.post('/admin/organizations/:organizationId/projects/:projectId/api-keys/:apiKeyId/revoke', requirePlatformAdmin, requireCsrf, validate(apiKeyParamsSchema, 'params'), asyncHandler(dashboardController.platformApiKeyRevoke));
 
 const organizationRead = [validate(organizationParamsSchema, 'params'), requireOrganizationRole()] as const;
