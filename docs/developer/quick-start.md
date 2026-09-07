@@ -1,13 +1,16 @@
 # Quick Start
 
-## 1. Create a TEST key
+## 1. Request access and create a TEST key
 
-New organizations start PENDING. Request approval from the LocalPrice operator first. Once APPROVED, sign in to the dashboard, create a project, open **API Keys**, and create a TEST key. Copy it immediately—the complete secret is shown once.
+Early access is currently available to selected early users while we are validating the pricing engine.
+
+Request Early Access → organization starts `PENDING` → operator approves → create a project → generate a TEST API key. Random signups do not receive active API access immediately. Copy the key when it is created—the complete secret is shown once.
 
 Store it only on your backend:
 
 ```bash
 export LOCALPRICE_API_KEY="lp_test_..."
+export LOCALPRICE_BASE_URL="https://www.localpriceapi.online"
 ```
 
 ## 2. Create a quote
@@ -15,12 +18,12 @@ export LOCALPRICE_API_KEY="lp_test_..."
 Choose `localized` for an India-optimized recommendation, or `fx` for direct market-rate conversion. Omitting `pricingMode` remains equivalent to `localized`.
 
 ```bash
-curl --request POST http://localhost:3000/v1/prices/quote \
+curl --request POST "$LOCALPRICE_BASE_URL/v1/prices/quote" \
   --header "Authorization: Bearer $LOCALPRICE_API_KEY" \
   --header "Idempotency-Key: quote-123" \
   --header "Content-Type: application/json" \
   --data '{
-    "amount": 49,
+    "amount": 40,
     "currency": "USD",
     "targetMarket": "IN",
     "productType": "saas",
@@ -58,11 +61,11 @@ Example response:
 Direct FX conversion does not require `productType`:
 
 ```bash
-curl --request POST http://localhost:3000/v1/prices/quote \
+curl --request POST "$LOCALPRICE_BASE_URL/v1/prices/quote" \
   --header "Authorization: Bearer $LOCALPRICE_API_KEY" \
   --header "Idempotency-Key: fx-quote-123" \
   --header "Content-Type: application/json" \
-  --data '{"amount":49,"currency":"USD","targetMarket":"IN","pricingMode":"fx"}'
+  --data '{"amount":40,"currency":"USD","targetMarket":"IN","pricingMode":"fx"}'
 ```
 
 Its `localizedAmount` is `amount × current FX rate`, rounded half-up to two decimals. Adjustment factors, seller constraints, psychological price points, and recommendation ranges are not applied.
@@ -73,7 +76,7 @@ Money is returned as decimal strings to avoid floating-point loss.
 
 ```bash
 curl --request POST \
-  http://localhost:3000/v1/prices/quotes/quote_kN0cRjTQY0wJ8A6wE5b5FDzQ/verify \
+  "$LOCALPRICE_BASE_URL/v1/prices/quotes/quote_kN0cRjTQY0wJ8A6wE5b5FDzQ/verify" \
   --header "Authorization: Bearer $LOCALPRICE_API_KEY"
 ```
 
@@ -90,4 +93,4 @@ curl --request POST \
 }
 ```
 
-Use `checkout.amount` and `checkout.currency` from this server-to-server verification response when creating payment checkout.
+Use `checkout.amount` and `checkout.currency` from this server-to-server verification response when creating payment checkout with Stripe, Razorpay, PayPal, or another provider. LocalPrice does not process the customer's payment or control the payment provider.

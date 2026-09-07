@@ -31,6 +31,18 @@ beforeEach(() => { fetchMock = vi.fn(); vi.stubGlobal('fetch', fetchMock); });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('@localprice/node', () => {
+  it('uses the production domain by default', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { data: apiQuote }));
+    await new LocalPrice({ apiKey: 'test-only' }).quotes.retrieve(apiQuote.quoteId);
+    expect(fetchMock.mock.calls[0]![0]).toBe(`https://www.localpriceapi.online/v1/prices/quotes/${apiQuote.quoteId}`);
+  });
+
+  it('preserves custom server support and removes a trailing slash', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { data: verification }));
+    await new LocalPrice({ apiKey: 'test-only', baseUrl: 'http://localhost:3000/' }).quotes.verify('quote/id');
+    expect(fetchMock.mock.calls[0]![0]).toBe('http://localhost:3000/v1/prices/quotes/quote%2Fid/verify');
+  });
+
   it('creates a quote and maps the REST response to the ergonomic SDK shape', async () => {
     fetchMock.mockResolvedValue(jsonResponse(201, { data: apiQuote }));
     const client = new LocalPrice({ apiKey: 'lp_test_safe_key', baseUrl: 'https://localprice.test' });

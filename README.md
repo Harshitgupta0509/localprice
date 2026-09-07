@@ -4,7 +4,7 @@
 
 Early access is currently available to selected early users while we are validating the pricing engine.
 
-New organizations start **PENDING**. Only a LocalPrice operator can approve API access. Both TEST and LIVE require approval; organization/project quotas default to 10,000 successful operations per UTC calendar month. No subscription or payment provider is required.
+New organizations start **PENDING**. Only a LocalPrice operator can approve API access. Both TEST and LIVE require approval; organization/project quotas default to 10,000 successful operations per UTC calendar month.
 
 Read [Early Access](docs/developer/early-access.md) and the [operator guide](docs/production/early-access-operations.md). Run `npm run admin -- approve ORGANIZATION_UUID` only after reviewing the customer. No automatic approval or unlimited access.
 

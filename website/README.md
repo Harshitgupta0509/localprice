@@ -2,7 +2,7 @@
 
 This is a dependency-free static V1 sales site. Serve `website/` from any static host and route `/docs` to the deployed API documentation. Replace the placeholder `@localprice.example` contact addresses before publishing.
 
-The copy deliberately avoids conversion guarantees and presents the initial plans as evolving V1 pricing.
+The copy deliberately avoids conversion guarantees and presents the product as controlled Early Access.
 
 ## Animated currency-convergence hero
 

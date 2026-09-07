@@ -17,7 +17,8 @@
   "publishConfig": { "access": "public" },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepack": "npm run build"
   },
   "keywords": ["regional-pricing", "localization", "india", "inr", "checkout", "api"],
   "license": "MIT"

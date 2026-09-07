@@ -78,7 +78,7 @@ class HttpClient {
     if (config.maxRetries !== undefined && (!Number.isInteger(config.maxRetries) || config.maxRetries < 0 || config.maxRetries > 5)) throw new TypeError('maxRetries must be an integer from 0 to 5');
     this.apiKey = config.apiKey;
     this.config = {
-      baseUrl: (config.baseUrl ?? 'https://api.localprice.dev').replace(/\/$/, ''),
+      baseUrl: (config.baseUrl ?? 'https://www.localpriceapi.online').replace(/\/$/, ''),
       timeout: config.timeout ?? 10_000,
       maxRetries: config.maxRetries ?? 2,
       requestId: config.requestId,

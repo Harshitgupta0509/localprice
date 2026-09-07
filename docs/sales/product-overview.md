@@ -25,8 +25,7 @@ LocalPrice does not claim guaranteed conversion improvement and never processes 
 
 Early access is currently available to selected early users while we are validating the pricing engine.
 
-No subscription payment is required during Early Access. All organizations begin
-PENDING and require explicit operator approval before creating or using API keys.
+All organizations begin PENDING and require explicit operator approval before creating or using API keys.
 Organization and project quotas default to 10,000 successful business operations
 per UTC calendar month, with operator-configured overrides. TEST and LIVE share
 these quotas. No automatic overage or unlimited access is offered.

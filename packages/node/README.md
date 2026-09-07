@@ -6,7 +6,7 @@ Official Node.js SDK for the LocalPrice regional pricing API.
 npm install @localprice/node
 ```
 
-Requires Node.js 20 or newer.
+Requires Node.js 20 or newer. This is an ESM package: use `import` in an `.mjs` file or a project with `"type": "module"`.
 
 ```ts
 import { LocalPrice, generateIdempotencyKey } from '@localprice/node';
@@ -17,7 +17,7 @@ const localprice = new LocalPrice({
 });
 
 const quote = await localprice.quotes.create({
-  amount: 49,
+  amount: 40,
   currency: 'USD',
   targetMarket: 'IN',
   productType: 'saas',
@@ -40,7 +40,7 @@ For direct FX conversion, set the explicit mode; `productType` is not required:
 
 ```ts
 const fxQuote = await localprice.quotes.create({
-  amount: 49,
+  amount: 40,
   currency: 'USD',
   targetMarket: 'IN',
   pricingMode: 'fx',
@@ -49,6 +49,8 @@ const fxQuote = await localprice.quotes.create({
 
 The `pricingMode` response field is typed as `'localized' | 'fx'`. Existing calls that omit it continue to use localized pricing.
 
+`localized` applies LocalPrice pricing intelligence, project defaults, and any supplied seller constraints. `fx` performs direct conversion and does not accept `sellerConstraints`. Supported source currencies are USD, EUR, JPY, KRW, and AED; V1 targets market IN and currency INR.
+
 Never expose `LOCALPRICE_API_KEY` in browser or mobile code. Mode is inferred from the `lp_test_...` or `lp_live_...` key.
 
 ## Configuration
@@ -56,7 +58,7 @@ Never expose `LOCALPRICE_API_KEY` in browser or mobile code. Mode is inferred fr
 ```ts
 new LocalPrice({
   apiKey: 'lp_test_...',
-  baseUrl: 'https://api.localprice.dev',
+  baseUrl: 'https://www.localpriceapi.online', // Default; no override needed in production.
   timeout: 10_000,
   requestId: 'my-service',
   maxRetries: 2,
@@ -78,6 +80,16 @@ All SDK errors extend `LocalPriceError` and safely expose `message`, `code`, `st
 - `TimeoutError`
 
 No API key or Authorization header is included in errors.
+
+Inspect `error.name`, `error.message`, `error.code`, `error.status`, `error.requestId`, and `error.retryAfter` when present. Approved access is required before project-scoped TEST or LIVE keys can be generated. Keep both key types server-side.
+
+LocalPrice does not process payments. Verify a quote on your backend, then pass `verified.checkout.amount` and `verified.checkout.currency` to your own Stripe, Razorpay, PayPal, or other payment gateway.
+
+## Release checks (maintainers)
+
+From the repository root, run `npm run sdk:test`, `npm run sdk:build`, and `npm run sdk:pack` before publishing. Packing rebuilds the SDK automatically to avoid shipping stale JavaScript. Inspect the file list for unexpected content.
+
+To publish, sign in to npm with an account allowed to publish under the `@localprice` scope, then run `npm publish ./packages/node --access public`. Publishing the SDK is separate from deploying the API to Vercel. Never include API keys or `.env` files in the package.
 
 ## Versioning
 

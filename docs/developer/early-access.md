@@ -2,8 +2,7 @@
 
 Early access is currently available to selected early users while we are validating the pricing engine.
 
-There is no subscription payment during Early Access. Access is selected, finite,
-and subject to review—not a promise of permanent or unlimited free access.
+Access is selected, finite, and subject to review—not a promise of permanent or unlimited access.
 
 ## Onboarding
 

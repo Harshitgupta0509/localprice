@@ -22,7 +22,7 @@ Projects, quotes, usage, and idempotency records are isolated by project and TES
 ## Core server-side workflow
 
 1. POST `/v1/prices/quote` with a unique `Idempotency-Key`.
-2. Display the response's localized INR price and retain its `id`.
+2. Display the response's localized INR price and retain its REST `quoteId` (the Node SDK exposes it as `quote.id`).
 3. Send only the quote ID from the browser to the client's checkout backend.
 4. POST `/v1/prices/quotes/{quoteId}/verify` from the backend.
 5. Create payment checkout using the returned `checkout.amount` and `checkout.currency` exactly.
@@ -39,7 +39,7 @@ Projects, quotes, usage, and idempotency records are isolated by project and TES
 
 ```json
 {
-  "amount": 49,
+  "amount": 40,
   "currency": "USD",
   "targetMarket": "IN",
   "productType": "saas",
@@ -109,7 +109,7 @@ import { LocalPrice, generateIdempotencyKey } from '@localprice/node';
 
 const localprice = new LocalPrice({ apiKey: process.env.LOCALPRICE_API_KEY! });
 const quote = await localprice.quotes.create({
-  amount: 49,
+  amount: 40,
   currency: 'USD',
   targetMarket: 'IN',
   productType: 'saas',
@@ -120,9 +120,11 @@ const verified = await localprice.quotes.verify(quote.id);
 // Pass verified.checkout.amount and verified.checkout.currency to payment provider.
 ```
 
+Retrieve without recalculating with `await localprice.quotes.retrieve(quote.id)`. LocalPrice returns a verified INR amount to the client's backend; it does not process payments or control Stripe, Razorpay, PayPal, or any other gateway.
+
 ## Usage semantics
 
-Successful creations and verifications atomically consume organization and project quotas (default 10,000/month each), shared by TEST/LIVE. Quotas reset each UTC calendar month. Replay, retrieval, failures, health, readiness, docs, and dashboard traffic do not consume quota. New organizations are PENDING; an operator must approve access. No subscription is required.
+Successful creations and verifications atomically consume organization and project quotas (default 10,000/month each), shared by TEST/LIVE. Quotas reset each UTC calendar month. Replay, retrieval, failed validation/authentication, health, readiness, docs, and dashboard traffic do not consume quota. New organizations are PENDING; an operator must approve access before project-scoped TEST or LIVE keys can be generated.
 
 ## Implementation acceptance criteria
 

@@ -3,7 +3,7 @@
 Set variables once:
 
 ```bash
-export LOCALPRICE_BASE_URL="http://localhost:3000"
+export LOCALPRICE_BASE_URL="https://www.localpriceapi.online"
 export LOCALPRICE_API_KEY="lp_test_..."
 export QUOTE_ID="quote_..."
 ```
@@ -15,7 +15,7 @@ curl -i -X POST "$LOCALPRICE_BASE_URL/v1/prices/quote" \
   -H "Authorization: Bearer $LOCALPRICE_API_KEY" \
   -H "Idempotency-Key: curl-quote-001" \
   -H "Content-Type: application/json" \
-  -d '{"amount":49,"currency":"USD","targetMarket":"IN","productType":"saas","pricingMode":"localized"}'
+  -d '{"amount":40,"currency":"USD","targetMarket":"IN","productType":"saas","pricingMode":"localized"}'
 ```
 
 Create a direct FX quote using a different idempotency key:
@@ -25,7 +25,7 @@ curl -i -X POST "$LOCALPRICE_BASE_URL/v1/prices/quote" \
   -H "Authorization: Bearer $LOCALPRICE_API_KEY" \
   -H "Idempotency-Key: curl-fx-001" \
   -H "Content-Type: application/json" \
-  -d '{"amount":49,"currency":"USD","targetMarket":"IN","pricingMode":"fx"}'
+  -d '{"amount":40,"currency":"USD","targetMarket":"IN","pricingMode":"fx"}'
 ```
 
 Retrieve:
