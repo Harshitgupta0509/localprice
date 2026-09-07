@@ -20,7 +20,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     finally { setLoading(false); }
   };
   useEffect(() => { void refresh(); }, []);
-  const logout = async () => { await api('/auth/logout', { method: 'POST' }); setUser(null); setOrganizations([]); setIsPlatformAdmin(false); };
+  const logout = async () => { await api('/auth/logout', { method: 'POST' }); localStorage.removeItem('localprice_organization'); setUser(null); setOrganizations([]); setIsPlatformAdmin(false); };
   const value = useMemo(() => ({ user, organizations, isPlatformAdmin, loading, refresh, logout }), [user, organizations, isPlatformAdmin, loading]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

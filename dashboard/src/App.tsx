@@ -18,7 +18,8 @@ export function App() {
   if (loading) return <div className="center-screen"><div className="loader" />Loading LocalPrice…</div>;
   return <Routes>
     <Route path="/login" element={user ? <Navigate to="/app" /> : <AuthPage mode="login" />} />
-    <Route path="/signup" element={user ? <Navigate to="/app" /> : <AuthPage mode="signup" />} />
+    <Route path="/signup" element={<AuthPage mode="signup" />} />
+    <Route path="/sign-up" element={<AuthPage mode="signup" />} />
     <Route path="/owner/login" element={<OwnerLoginPage />} />
     <Route path="/owner" element={!user ? <Navigate to="/owner/login" replace /> : isPlatformAdmin ? <OwnerConsolePage /> : <Navigate to="/owner/login" replace />} />
     <Route path="app" element={user ? <DashboardLayout /> : <Navigate to="/login" replace />}>

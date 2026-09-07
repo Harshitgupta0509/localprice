@@ -51,6 +51,14 @@ const links = [
 export function DashboardLayout() {
   const { user, organizations, logout, refresh } = useAuth();
   const navigate = useNavigate();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+  const signOut = async () => {
+    setLoggingOut(true); setLogoutError('');
+    try { await logout(); navigate('/login', { replace: true }); }
+    catch { setLogoutError('Unable to log out. Please try again.'); }
+    finally { setLoggingOut(false); }
+  };
   const stored = localStorage.getItem('localprice_organization');
   const [organizationId, setOrganizationId] = useState(stored ?? organizations[0]?.id ?? '');
   const organization = organizations.find((item) => item.id === organizationId) ?? organizations[0];
@@ -75,8 +83,11 @@ export function DashboardLayout() {
         <a className="nav-link" href="/docs/#quickstart" target="_blank" rel="noreferrer"><span>⚡</span>API Quick Start</a>
         <a className="nav-link" href="/docs/#node-sdk" target="_blank" rel="noreferrer"><span>⌗</span>Node.js SDK</a>
       </nav>
-      <div className="sidebar-foot"><div className="avatar">{user?.name.slice(0, 1).toUpperCase()}</div><div><strong>{user?.name}</strong><small>{user?.email}</small></div><button className="icon-button" title="Log out" onClick={() => void logout().then(() => navigate('/login'))}>↪</button></div>
+      <div className="sidebar-foot"><div className="avatar">{user?.name.slice(0, 1).toUpperCase()}</div><div><strong>{user?.name}</strong><small>{user?.email}</small><button className="button" disabled={loggingOut} onClick={() => void signOut()}>{loggingOut ? 'Logging out…' : 'Log out / switch account'}</button>{logoutError && <small role="alert">{logoutError}</small>}</div></div>
     </aside>
-    <main className="main"><DashboardContext.Provider value={context}>{organization.accessStatus !== 'APPROVED' ? <AccessNotice organization={organization} refreshStatus={refresh} /> : <section className="access-banner" role="status"><div><span className="eyebrow">API access approved</span><h2>Ready to integrate</h2><p>Create a project, generate an API key, and give your developer the key and integration guide.</p></div><div className="access-actions"><Link className="button primary" to={projects.length ? '/app/api-keys' : '/app/projects'}>{projects.length ? 'Create API key' : 'Create project'}</Link><a className="button" href="/docs/#quickstart">Integration guide</a></div></section>}<Outlet /></DashboardContext.Provider></main>
+    <main className="main">
+      <div className="client-account-bar"><span>Signed in as <strong>{user?.email}</strong></span><button className="button" disabled={loggingOut} onClick={() => void signOut()}>{loggingOut ? 'Logging out…' : 'Log out / switch account'}</button></div>
+      {logoutError && <p role="alert">{logoutError}</p>}
+      <DashboardContext.Provider value={context}>{organization.accessStatus !== 'APPROVED' ? <AccessNotice organization={organization} refreshStatus={refresh} /> : <section className="access-banner" role="status"><div><span className="eyebrow">API access approved</span><h2>Ready to integrate</h2><p>Create a project, generate an API key, and give your developer the key and integration guide.</p></div><div className="access-actions"><Link className="button primary" to={projects.length ? '/app/api-keys' : '/app/projects'}>{projects.length ? 'Create API key' : 'Create project'}</Link><a className="button" href="/docs/#quickstart">Integration guide</a></div></section>}<Outlet /></DashboardContext.Provider></main>
   </div>;
 }

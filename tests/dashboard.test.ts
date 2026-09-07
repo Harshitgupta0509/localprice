@@ -188,6 +188,12 @@ describe('Phase 6 dashboard', () => {
     const signup = await agent.post('/v1/dashboard/auth/signup').send(signupBody);
     expect((await agent.post('/v1/dashboard/auth/logout')).status).toBe(403);
     expect((await agent.post('/v1/dashboard/auth/logout').set('X-CSRF-Token', signup.body.data.csrfToken)).status).toBe(204);
+    expect((await agent.get('/v1/dashboard/auth/session')).status).toBe(401);
+    expect(state.sessions.size).toBe(0);
+    await request(app).post('/v1/dashboard/auth/signup').send({ ...signupBody, email: 'another@example.com' });
+    const login = await agent.post('/v1/dashboard/auth/login').send({ email: 'another@example.com', password: signupBody.password });
+    expect(login.status).toBe(200);
+    expect((await agent.get('/v1/dashboard/auth/session')).body.data.user.email).toBe('another@example.com');
   });
 
   it('allows an owner to create a project but hides another organization', async () => {

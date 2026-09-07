@@ -6,6 +6,6 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./tests/setup.ts'],
     clearMocks: true,
-    include: ['tests/**/*.test.ts', 'packages/node/test/**/*.test.ts'],
+    include: ['tests/**/*.test.{ts,tsx}', 'packages/node/test/**/*.test.ts'],
   },
 });

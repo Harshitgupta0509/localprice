@@ -20,6 +20,10 @@
       "destination": "/dashboard/index.html"
     },
     {
+      "source": "/sign-up",
+      "destination": "/dashboard/index.html"
+    },
+    {
       "source": "/signup",
       "destination": "/dashboard/index.html"
     },
