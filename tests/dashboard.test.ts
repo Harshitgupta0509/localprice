@@ -18,7 +18,12 @@ const nextId = () => `00000000-0000-4000-8000-${String(++state.sequence).padStar
 
 vi.mock('../src/lib/prisma.js', () => {
   const db: any = {
-    $queryRaw: vi.fn(async () => []),
+    $queryRaw: vi.fn(async (query) => {
+      if (query.sql?.includes('AS "projectCount"')) return [...state.organizations.values()].map((org) => ({
+        ...org, projectCount: [...state.projects.values()].filter((p) => p.organizationId === org.id).length,
+      }));
+      return [];
+    }),
     user: {
       create: vi.fn(async ({ data }) => { const value = { ...data, id: nextId(), createdAt: new Date(), updatedAt: new Date() }; state.users.set(value.id, value); return value; }),
       findUnique: vi.fn(async ({ where }) => [...state.users.values()].find((user) => user.id === where.id || user.email === where.email) ?? null),
@@ -92,6 +97,47 @@ beforeEach(() => {
 });
 
 describe('Phase 6 dashboard', () => {
+  it('loads the owner approval queue through query validation', async () => {
+    const agent = request.agent(app);
+    await agent.post('/v1/dashboard/auth/signup').send(signupBody);
+    const response = await agent.get('/v1/dashboard/admin/organizations');
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual([expect.objectContaining({ name: 'Acme Tools', accessStatus: 'PENDING' })]);
+    expect((await agent.get('/v1/dashboard/admin/organizations?status=PENDING')).status).toBe(200);
+    expect((await agent.get('/v1/dashboard/admin/organizations?status=INVALID')).status).toBe(400);
+  });
+  it('connects client request, owner approval, client key creation and owner revocation', async () => {
+    const owner = request.agent(app);
+    const ownerSignup = await owner.post('/v1/dashboard/auth/signup').send(signupBody);
+    const ownerCsrf = ownerSignup.body.data.csrfToken;
+    const client = request.agent(app);
+    const signup = await client.post('/v1/dashboard/auth/signup').send({ ...signupBody, email: 'client@example.com', organizationName: 'Client integration' });
+    const orgId = signup.body.data.memberships[0].organization.id;
+    const csrf = signup.body.data.csrfToken;
+    const project = await client.post(`/v1/dashboard/organizations/${orgId}/projects`).set('X-CSRF-Token', csrf).send({ name: 'Client API' });
+    const projectId = project.body.data.id;
+    const keysPath = `/v1/dashboard/organizations/${orgId}/projects/${projectId}/api-keys`;
+    expect((await client.post(keysPath).set('X-CSRF-Token', csrf).send({ mode: 'TEST' })).status).toBe(403);
+    expect((await client.post(`/v1/dashboard/organizations/${orgId}/access-request`).set('X-CSRF-Token', csrf)).status).toBe(200);
+    expect((await client.get('/v1/dashboard/admin/organizations')).status).toBe(403);
+    const queue = await owner.get('/v1/dashboard/admin/organizations');
+    expect(queue.status).toBe(200);
+    expect(queue.body.data).toContainEqual(expect.objectContaining({ id: orgId, accessStatus: 'PENDING' }));
+    const accessPath = `/v1/dashboard/admin/organizations/${orgId}/access`;
+    expect((await owner.post(accessPath).set('X-CSRF-Token', ownerCsrf).send({ status: 'APPROVED' })).status).toBe(200);
+    const clientStatus = await client.get('/v1/dashboard/organizations');
+    expect(clientStatus.body.data[0].accessStatus).toBe('APPROVED');
+    const key = await client.post(keysPath).set('X-CSRF-Token', csrf).send({ mode: 'TEST' });
+    expect(key.status).toBe(201);
+    expect(key.body.data.key).toMatch(/^lp_test_/);
+    expect((await owner.patch(`/v1/dashboard/admin/organizations/${orgId}/quota`).set('X-CSRF-Token', ownerCsrf).send({ monthlyRequestLimit: 500 })).status).toBe(200);
+    expect(state.organizations.get(orgId).monthlyRequestLimit).toBe(500);
+    expect((await owner.post(accessPath).set('X-CSRF-Token', ownerCsrf).send({ status: 'DISABLED' })).status).toBe(200);
+    expect((await client.post(keysPath).set('X-CSRF-Token', csrf).send({ mode: 'LIVE' })).status).toBe(403);
+    const revoked = await owner.post(`/v1/dashboard/admin/organizations/${orgId}/projects/${projectId}/api-keys/${key.body.data.id}/revoke`).set('X-CSRF-Token', ownerCsrf);
+    expect(revoked.status).toBe(200);
+    await expect(authenticateApiKey(key.body.data.key)).rejects.toMatchObject({ code: 'API_KEY_REVOKED' });
+  });
   it('signs up a user, creates an OWNER membership, and stores a password hash', async () => {
     const response = await request(app).post('/v1/dashboard/auth/signup').send(signupBody);
     expect(response.status).toBe(201);

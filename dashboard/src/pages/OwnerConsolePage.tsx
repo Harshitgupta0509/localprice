@@ -31,6 +31,8 @@ export function OwnerConsolePage() {
   const [selectedOrganization, setSelectedOrganization] = useState<Organization>();
   const [detailLoading, setDetailLoading] = useState(false);
   const [secret, setSecret] = useState('');
+  const [notice, setNotice] = useState('');
+  const [listFailed, setListFailed] = useState(false);
 
   const visibleOrganizations = useMemo(() => {
     const matches = filter === 'ALL' ? organizations : organizations.filter((organization) => organization.accessStatus === filter);
@@ -51,6 +53,7 @@ export function OwnerConsolePage() {
     setLoading(true);
     const [summary, organizationList] = await Promise.allSettled([api<Overview>('/admin/overview'), api<OrganizationSummary[]>('/admin/organizations')]);
     if (summary.status === 'fulfilled') setOverview(summary.value);
+    setListFailed(organizationList.status === 'rejected');
     if (organizationList.status === 'fulfilled') setOrganizations(organizationList.value);
     const failure = organizationList.status === 'rejected' ? organizationList.reason : summary.status === 'rejected' ? summary.reason : null;
     if (failure) setError(failure instanceof DashboardApiError ? `${failure.message} (${failure.code}${failure.requestId ? ` · ${failure.requestId}` : ''})` : failure instanceof Error ? failure.message : 'Unable to load some owner controls.');
@@ -62,10 +65,14 @@ export function OwnerConsolePage() {
   const perform = async (label: string, path: string, body?: object, method = 'POST') => {
     if (!window.confirm(`${label}? This change takes effect immediately.`)) return;
     try {
-      setError(''); setBusyPath(path);
+      setError(''); setNotice(''); setBusyPath(path);
       await api(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+      const approved = body && 'status' in body && body.status === 'APPROVED';
+      setNotice(approved ? 'Access approved. The client can now create an API key. You can also create one below and share it securely.' : `${label}: saved successfully.`);
+      if (approved) setFilter('APPROVED');
       await refresh();
-      if (selectedOrganizationId) await loadOrganization(selectedOrganizationId);
+      if (approved) await loadOrganization(path.split('/')[3]);
+      else if (selectedOrganizationId) await loadOrganization(selectedOrganizationId);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Action failed.'); }
     finally { setBusyPath(''); }
   };
@@ -107,11 +114,12 @@ export function OwnerConsolePage() {
     <main className="main owner-console">
       <div className="owner-hero"><div><span className="eyebrow">Platform administration</span><h1>Early Access control center</h1><p>Review customer applications, assign safe quotas, and stop organization, project, or key access immediately.</p></div><button className="button owner-refresh" disabled={loading || Boolean(busyPath)} onClick={() => void refresh()}>{loading ? 'Refreshing…' : 'Refresh data'}</button></div>
       {error && <div className="owner-error"><ErrorNotice message={error} /><button className="text-button" onClick={() => void refresh()}>Try again</button></div>}
+      {notice && <Card><p role="status">{notice}</p></Card>}
       <div className="metric-grid owner-metrics">{metricCards.map(([label, value, note]) => <Card key={String(label)}><small>{label}</small><strong className="metric">{value ?? '—'}</strong><span>{note}</span></Card>)}</div>
 
       <Card className="owner-customer-card">
         <div className="owner-section-heading"><div><h2>Customer access</h2><p className="muted">New applications appear in the pending queue. Approval unlocks project-scoped API key creation.</p></div><div className="owner-filters" aria-label="Filter customer access">{filters.map((value) => <button key={value} className={filter === value ? 'filter-chip active' : 'filter-chip'} onClick={() => setFilter(value)}>{value === 'ALL' ? 'All customers' : value.toLowerCase()}</button>)}</div></div>
-        {loading && organizations.length === 0 ? <div className="owner-loading"><span className="loader" />Loading customer requests…</div> : visibleOrganizations.length === 0 ? <Empty>{filter === 'PENDING' ? 'No pending access requests.' : `No ${filter.toLowerCase()} organizations.`}</Empty> : <div className="table-wrap"><table className="owner-table"><thead><tr><th>Customer</th><th>Request</th><th>Status</th><th>Monthly quota</th><th>Usage</th><th>Decision</th></tr></thead><tbody>{visibleOrganizations.map((organization) => {
+        {loading && organizations.length === 0 ? <div className="owner-loading"><span className="loader" />Loading customer requests…</div> : listFailed && organizations.length === 0 ? <Empty>Customer requests could not be loaded. Use Try again above; this does not mean the queue is empty.</Empty> : visibleOrganizations.length === 0 ? <Empty>{filter === 'PENDING' ? 'No pending access requests.' : filter === 'ALL' ? 'No customer workspaces yet.' : `No ${filter.toLowerCase()} organizations.`}</Empty> : <div className="table-wrap"><table className="owner-table"><thead><tr><th>Customer</th><th>Request</th><th>Status</th><th>Monthly quota</th><th>Projects</th><th>Decision</th></tr></thead><tbody>{visibleOrganizations.map((organization) => {
           const owner = organization.memberships.find((membership) => membership.role === 'OWNER')?.user;
           const open = selectedOrganizationId === organization.id;
           return <tr key={organization.id} className={open ? 'selected-row' : undefined}>

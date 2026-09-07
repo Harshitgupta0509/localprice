@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth, type Organization } from '../auth';
 
@@ -68,7 +68,7 @@ export function DashboardLayout() {
       <select className="workspace-select" value={organization.id} onChange={(event) => setOrganizationId(event.target.value)}>
         {organizations.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
       </select>
-      <nav>{links.map(([path, label, icon]) => <NavLink key={path} to={path} end={path === '/'} className={({ isActive }) => isActive ? 'nav-link active' : 'nav-link'}><span>{icon}</span>{label}</NavLink>)}</nav>
+      <nav>{links.map(([path, label, icon]) => <NavLink key={path} to={path} end={path === '/app'} className={({ isActive }) => isActive ? 'nav-link active' : 'nav-link'}><span>{icon}</span>{label}</NavLink>)}</nav>
       <div className="workspace-label">Developers</div>
       <nav>
         <a className="nav-link" href="/docs" target="_blank" rel="noreferrer"><span>≡</span>Documentation</a>
@@ -77,6 +77,6 @@ export function DashboardLayout() {
       </nav>
       <div className="sidebar-foot"><div className="avatar">{user?.name.slice(0, 1).toUpperCase()}</div><div><strong>{user?.name}</strong><small>{user?.email}</small></div><button className="icon-button" title="Log out" onClick={() => void logout().then(() => navigate('/login'))}>↪</button></div>
     </aside>
-    <main className="main"><DashboardContext.Provider value={context}>{organization.accessStatus !== 'APPROVED' && <AccessNotice organization={organization} refreshStatus={refresh} />}<Outlet /></DashboardContext.Provider></main>
+    <main className="main"><DashboardContext.Provider value={context}>{organization.accessStatus !== 'APPROVED' ? <AccessNotice organization={organization} refreshStatus={refresh} /> : <section className="access-banner" role="status"><div><span className="eyebrow">API access approved</span><h2>Ready to integrate</h2><p>Create a project, generate an API key, and give your developer the key and integration guide.</p></div><div className="access-actions"><Link className="button primary" to={projects.length ? '/app/api-keys' : '/app/projects'}>{projects.length ? 'Create API key' : 'Create project'}</Link><a className="button" href="/docs/#quickstart">Integration guide</a></div></section>}<Outlet /></DashboardContext.Provider></main>
   </div>;
 }
