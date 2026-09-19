@@ -8,8 +8,8 @@
   <title>LocalPrice Docs — India pricing API</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css?v=editorial-ascii-6">
 </head>
 <body>
   <a class="skip-link" href="#content">Skip to documentation</a>
@@ -47,6 +47,7 @@
           <div><span>03</span><b>Verified checkout</b><small>₹1,499 · INR</small></div>
         </div>
         <div class="callout secure"><b>Server-side only</b><p>Keep <code>lp_test_…</code> and <code>lp_live_…</code> keys on your server. Send only the public quote ID through browser or mobile clients.</p></div>
+        <div class="conversion-signature" aria-label="LocalPrice conversion example"><span>PRICING THAT RESPECTS EVERY MARKET</span><code>price("$49", "USD").to("INR") → "₹1,499"<br>verifyBeforeCheckout();</code></div>
       </section>
 
       <section id="quickstart" class="doc-section">
@@ -227,6 +228,6 @@ Retry-After, and log X-Request-Id. Do not recalculate or trust client prices.</c
   </div>
 
   <dialog class="search-dialog" aria-label="Search documentation"><form method="dialog"><div><span>⌕</span><input type="search" placeholder="Search documentation…" autocomplete="off"><kbd>Esc</kbd></div><ul></ul><p>Type to search sections. Press <kbd>Enter</kbd> to open.</p></form></dialog>
-  <script src="./app.js" defer></script>
+  <script src="./app.js?v=editorial-ascii-1" defer></script>
 </body>
 </html>
