@@ -124,7 +124,7 @@ Retrieve without recalculating with `await localprice.quotes.retrieve(quote.id)`
 
 ## Usage semantics
 
-Successful creations and verifications atomically consume organization and project quotas (default 10,000/month each), shared by TEST/LIVE. Quotas reset each UTC calendar month. Replay, retrieval, failed validation/authentication, health, readiness, docs, and dashboard traffic do not consume quota. New organizations are PENDING; an operator must approve access before project-scoped TEST or LIVE keys can be generated.
+Successful creations and verifications atomically consume organization and project quotas (free default 1,000/month each; owners/admins emailed at 80% and 100%), shared by TEST/LIVE. Quotas reset each UTC calendar month. Replay, retrieval, failed validation/authentication, health, readiness, docs, and dashboard traffic do not consume quota. New organizations are PENDING; an operator must approve access before project-scoped TEST or LIVE keys can be generated.
 
 ## Implementation acceptance criteria
 

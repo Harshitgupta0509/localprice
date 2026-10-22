@@ -70,8 +70,8 @@ describe('Early Access on real isolated PostgreSQL', () => {
   it('migrates safely and makes organizations pending with finite quotas and no subscription', async () => {
     const org = await organizations.createOrganization('Pending');
     const project = await organizations.createProject(org.id, 'Pending project');
-    expect(org.accessStatus).toBe('PENDING'); expect(org.monthlyRequestLimit).toBe(10000);
-    expect(project.monthlyRequestLimit).toBe(10000);
+    expect(org.accessStatus).toBe('PENDING'); expect(org.monthlyRequestLimit).toBe(1000);
+    expect(project.monthlyRequestLimit).toBe(1000);
     expect(await db.subscription.count({ where: { organizationId: org.id } })).toBe(0);
     await expect(keys.createApiKey(project.id, 'TEST')).rejects.toMatchObject({ code: 'EARLY_ACCESS_REQUIRED' });
     await expect(keys.createApiKey(project.id, 'LIVE')).rejects.toMatchObject({ code: 'EARLY_ACCESS_REQUIRED' });
@@ -91,7 +91,7 @@ describe('Early Access on real isolated PostgreSQL', () => {
     await access.setAccess(org.id, 'APPROVED', 'integration-test');
     expect((await agent.post(path).set('X-CSRF-Token', csrf).send({ mode: 'TEST' })).status).toBe(201);
     const q = await agent.get(`/v1/dashboard/organizations/${org.id}/quota`);
-    expect(q.body.data.organization.remaining).toBe(10000);
+    expect(q.body.data.organization.remaining).toBe(1000);
     const feedback = await agent.post(`/v1/dashboard/organizations/${org.id}/feedback`).set('X-CSRF-Token', csrf).send({ rating: 'USEFUL', comment: 'Useful API' });
     expect(feedback.status).toBe(201);
   });

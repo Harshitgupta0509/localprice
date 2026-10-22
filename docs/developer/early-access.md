@@ -22,8 +22,11 @@ does not resurrect them. There is no public approval or quota-adjustment endpoin
 ## Monthly quota
 
 Each organization and project has an explicit integer `monthlyRequestLimit`.
-`EARLY_ACCESS_MONTHLY_REQUEST_LIMIT=10000` is the default for newly created records;
+`EARLY_ACCESS_MONTHLY_REQUEST_LIMIT=1000` is the free default for newly created records;
 operator overrides are stored in PostgreSQL. Zero is a valid operator-set stop limit.
+
+When usage reaches 80% and again at 100% of either limit, workspace owners and admins get one email per period, and the dashboard shows a banner. The platform owner is also emailed
+when a workspace reaches 100%, so a raised limit can start as a conversation.
 
 Both the organization-wide and project-specific limit must have capacity. TEST and
 LIVE consume the same monthly quota, but keep separate quote ownership, API keys,

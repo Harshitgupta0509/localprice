@@ -81,9 +81,9 @@ Verify the quote server-side immediately before creating payment checkout. Pass 
 
 ## Quota and rate limits
 
-The default Early Access limit is 10,000 successful operations per UTC calendar month at both organization and project scope. TEST and LIVE share these quotas. Successful quote creation and each successful verification count; retrieval, idempotent create replay, failed validation/authentication, dashboard, docs, health, and readiness requests do not. Counters move to a new UTC calendar-month period automatically and do not roll over. `429 QUOTA_EXCEEDED` includes reset details.
+The default free Early Access limit is 1,000 successful operations per UTC calendar month at both organization and project scope. TEST and LIVE share these quotas. Successful quote creation and each successful verification count; retrieval, idempotent create replay, failed validation/authentication, dashboard, docs, health, and readiness requests do not. Counters move to a new UTC calendar-month period automatically and do not roll over. `429 QUOTA_EXCEEDED` includes reset details.
 
-The separate default short-term limit is 100 requests per 60 seconds per project and TEST/LIVE mode. On `429 RATE_LIMIT_EXCEEDED`, inspect `retryAfter` and wait before retrying.
+The separate default short-term limit is 30 requests per 60 seconds per project and TEST/LIVE mode. On `429 RATE_LIMIT_EXCEEDED`, inspect `retryAfter` and wait before retrying.
 
 ## SDK errors
 

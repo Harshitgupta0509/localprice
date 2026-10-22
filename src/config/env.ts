@@ -13,7 +13,7 @@ const envSchema = z.object({
   REDIS_URL: z.string().min(1, 'REDIS_URL is required'),
   REDIS_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(500).max(30_000).default(5_000),
   IDEMPOTENCY_TTL_SECONDS: z.coerce.number().int().min(60).max(604_800).default(86_400),
-  RATE_LIMIT_REQUESTS: z.coerce.number().int().min(1).max(100_000).default(100),
+  RATE_LIMIT_REQUESTS: z.coerce.number().int().min(1).max(100_000).default(30),
   RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().min(1).max(86_400).default(60),
   REQUEST_BODY_LIMIT: z.string().regex(/^\d+(?:b|kb|mb)$/i).default('16kb'),
   CORS_ALLOWED_ORIGINS: z.string().default(''),
@@ -26,7 +26,10 @@ const envSchema = z.object({
   API_DOCS_ENABLED: z.enum(['true', 'false']).optional().transform((value) => value === undefined ? undefined : value === 'true'),
   TRUST_PROXY: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   QUOTE_TTL_MINUTES: z.coerce.number().int().min(1).max(1_440).default(30),
-  EARLY_ACCESS_MONTHLY_REQUEST_LIMIT: z.coerce.number().int().min(1).max(10_000_000).default(10_000),
+  EARLY_ACCESS_MONTHLY_REQUEST_LIMIT: z.coerce.number().int().min(1).max(10_000_000).default(1_000),
+  // Optional: without both, quota notices are logged instead of emailed.
+  RESEND_API_KEY: z.string().optional().transform((value) => value || undefined),
+  EMAIL_FROM: z.string().optional().transform((value) => value || undefined),
 }).superRefine((value, context) => {
   if (value.NODE_ENV !== 'production') return;
   const requireHttps = (name: 'DASHBOARD_ORIGIN', candidate: string) => {

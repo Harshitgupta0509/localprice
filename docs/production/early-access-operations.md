@@ -8,7 +8,7 @@ uses the OS account name; grant individual OS accounts and protect DB credential
 ```bash
 npm run admin -- organizations
 npm run admin -- approve ORGANIZATION_UUID
-npm run admin -- quota ORGANIZATION_UUID 10000
+npm run admin -- quota ORGANIZATION_UUID 1000
 npm run admin -- quota ORGANIZATION_UUID 5000 PROJECT_UUID
 npm run admin -- disable ORGANIZATION_UUID
 npm run admin -- revoke-access ORGANIZATION_UUID
@@ -25,8 +25,13 @@ records. Revocation disables all current organization keys permanently.
 
 The migration is additive but **all pre-existing organizations become PENDING**.
 Review and explicitly approve selected organizations after deployment. No backfill
-automatically approves legacy paid accounts. Existing quota defaults are 10,000;
-configure individual limits before approval if needed.
+automatically approves legacy paid accounts. New records default to the free
+1,000 limit; records created before that change keep their stored limit (often 10,000)
+until you change it. Configure individual limits before approval if needed.
+
+When a workspace reaches 100% of its quota, every address in `PLATFORM_ADMIN_EMAILS`
+receives an `[Owner]` email with the organization ID. Customer notices set reply-to to
+the first of those addresses, so replies about higher limits reach you.
 
 ## Metric definitions
 

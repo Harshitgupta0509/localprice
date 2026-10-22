@@ -269,6 +269,9 @@ model QuotaPeriod {
   periodStart    DateTime
   periodEnd      DateTime
   used           Int          @default(0)
+  // Set once per period when the 80% / 100% notice is claimed, so each sends once.
+  warningNotifiedAt   DateTime?
+  exhaustedNotifiedAt DateTime?
   @@unique([organizationId, scopeKey, periodStart])
   @@index([periodEnd])
 }

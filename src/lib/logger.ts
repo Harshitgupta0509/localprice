@@ -22,6 +22,7 @@ export const SENSITIVE_LOG_PATHS = [
   '*.apiKey',
   'DATABASE_URL',
   'REDIS_URL',
+  'RESEND_API_KEY',
   'BILLING_PROVIDER_SECRET_KEY',
   'BILLING_WEBHOOK_SECRET',
   'req.headers.stripe-signature',

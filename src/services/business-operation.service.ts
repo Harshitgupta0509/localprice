@@ -10,6 +10,7 @@ import type { CreateQuoteInput } from '../schemas/quote.schema.js';
 import { AppError } from '../utils/app-error.js';
 import { fingerprintRequest } from '../utils/request-fingerprint.js';
 import { assertApproved, calendarMonthPeriod } from './early-access.service.js';
+import { crossedThresholds, sendQuotaNotices, type QuotaNotice } from './quota-notice.service.js';
 import { prepareQuote, persistQuote, toQuoteResponse, verifyQuote, type QuoteResponse } from './quote.service.js';
 
 const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value));
@@ -29,8 +30,11 @@ export const lockAccess = async (tx: Db, auth: AuthContext) => {
   return project;
 };
 
+// Returns the 80% / 100% notices this operation claimed; the caller sends them
+// only after commit, so a rolled-back operation never emails anyone.
 const consumeQuota = async (tx: Db, auth: AuthContext, project: Awaited<ReturnType<typeof lockAccess>>, now: Date) => {
   const period = calendarMonthPeriod(now);
+  const notices: QuotaNotice[] = [];
   for (const [scopeKey, limit] of [['organization', project.organization.monthlyRequestLimit], [project.id, project.monthlyRequestLimit]] as const) {
     const record = await tx.quotaPeriod.upsert({
       where: { organizationId_scopeKey_periodStart: { organizationId: auth.organizationId, scopeKey, periodStart: period.periodStart } },
@@ -40,8 +44,19 @@ const consumeQuota = async (tx: Db, auth: AuthContext, project: Awaited<ReturnTy
       scope: scopeKey === 'organization' ? 'organization' : 'project', limit, used: record.used, remaining: 0,
       resetsAt: period.periodEnd.toISOString(),
     });
-    await tx.quotaPeriod.update({ where: { id: record.id }, data: { used: { increment: 1 } } });
+    const used = record.used + 1;
+    const crossed = crossedThresholds(used, limit, { warning: record.warningNotifiedAt !== null, exhausted: record.exhaustedNotifiedAt !== null });
+    await tx.quotaPeriod.update({ where: { id: record.id }, data: {
+      used: { increment: 1 },
+      ...(crossed.warning ? { warningNotifiedAt: now } : {}),
+      ...(crossed.exhausted ? { exhaustedNotifiedAt: now } : {}),
+    } });
+    if (crossed.warning || crossed.exhausted) notices.push({
+      level: crossed.exhausted ? 'EXHAUSTED' : 'WARNING', scope: scopeKey === 'organization' ? 'organization' : 'project',
+      ...(scopeKey === 'organization' ? {} : { projectId: scopeKey }), limit, used, resetsAt: period.periodEnd,
+    });
   }
+  return notices;
 };
 
 const recordOperation = (tx: Db, quote: Quote, operation: 'QUOTE_CREATE' | 'QUOTE_VERIFY', now: Date) => tx.businessOperation.create({
@@ -50,13 +65,15 @@ const recordOperation = (tx: Db, quote: Quote, operation: 'QUOTE_CREATE' | 'QUOT
 });
 
 type ResponseCache = (key: string, response: unknown) => Promise<void>;
+type NotifyQuota = (organizationId: string, notices: QuotaNotice[]) => Promise<void>;
 const cacheResponse: ResponseCache = async (key, response) => {
   const client = await ensureRedisConnected();
   await client.set(key, JSON.stringify(response), { EX: env.IDEMPOTENCY_TTL_SECONDS });
 };
 
 export class BusinessOperations {
-  constructor(private readonly db = prisma, private readonly cache: ResponseCache = cacheResponse) {}
+  constructor(private readonly db = prisma, private readonly cache: ResponseCache = cacheResponse,
+    private readonly notifyQuota: NotifyQuota = sendQuotaNotices) {}
 
   async create(input: CreateQuoteInput, auth: AuthContext, idempotencyKey?: string) {
     const keyHash = idempotencyKey ? createHash('sha256').update(idempotencyKey).digest('hex') : undefined;
@@ -72,35 +89,38 @@ export class BusinessOperations {
       const completed = identity ? await tx.idempotencyRecord.findUnique({ where: { projectId_apiMode_endpoint_keyHash: identity } }) : null;
       if (completed) {
         if (completed.fingerprint !== fingerprint) throw new AppError(409, 'IDEMPOTENCY_KEY_CONFLICT', 'Idempotency key was used with a different request');
-        return { quote: completed.response as unknown as QuoteResponse, replayed: true };
+        return { quote: completed.response as unknown as QuoteResponse, replayed: true, notices: [] };
       }
       if (!prepared) throw new AppError(503, 'IDEMPOTENCY_RECOVERY_REQUIRED', 'Retry with the same idempotency key');
       const now = new Date();
-      await consumeQuota(tx, auth, project, now);
+      const notices = await consumeQuota(tx, auth, project, now);
       const quote = await persistQuote(prepared, tx);
       await recordOperation(tx, quote, 'QUOTE_CREATE', now);
       const response = toQuoteResponse(quote, now);
       if (identity) await tx.idempotencyRecord.create({ data: { ...identity, fingerprint, response: json(response) } });
-      return { quote: response, replayed: false };
+      return { quote: response, replayed: false, notices };
     }, { maxWait: 10_000, timeout: 10_000 });
+    await this.notifyQuota(auth.organizationId, result.notices);
     // Advisory cache only. A cache failure can never turn a committed success
     // into an API failure or release a durable identity.
     if (identity) void this.cache(`completed:${identity.projectId}:${identity.apiMode}:${identity.keyHash}`, result.quote)
       .catch(() => logger.warn('Completed quote cache write failed; PostgreSQL result retained'));
-    return result;
+    return { quote: result.quote, replayed: result.replayed };
   }
 
   async verify(quoteId: string, auth: AuthContext) {
-    return this.db.$transaction(async tx => {
+    const { result, notices } = await this.db.$transaction(async tx => {
       const project = await lockAccess(tx, auth);
       const now = new Date();
       const result = await verifyQuote(quoteId, auth, now, tx);
-      await consumeQuota(tx, auth, project, now);
+      const notices = await consumeQuota(tx, auth, project, now);
       const quote = await tx.quote.findFirstOrThrow({ where: { publicId: quoteId, projectId: auth.projectId, apiMode: auth.apiMode } });
       await tx.quote.updateMany({ where: { id: quote.id, firstVerifiedAt: null }, data: { firstVerifiedAt: now } });
       await recordOperation(tx, quote, 'QUOTE_VERIFY', now);
-      return result;
+      return { result, notices };
     }, { maxWait: 10_000, timeout: 10_000 });
+    await this.notifyQuota(auth.organizationId, notices);
+    return result;
   }
 }
 

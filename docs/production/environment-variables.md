@@ -34,7 +34,7 @@ The dashboard frontend has no secret or runtime environment variable. It calls r
 | `REDIS_URL` | Cache/idempotency/rate-limit/auth Redis | required | mock | required `rediss://` | Yes | `rediss://default:PASSWORD@HOST:6379` |
 | `REDIS_CONNECT_TIMEOUT_MS` | Connection timeout | default | default | required/reviewed | No | `5000` |
 | `IDEMPOTENCY_TTL_SECONDS` | Optional Redis response-cache TTL, not durable identity retention | default | default | required/reviewed | No | `86400` |
-| `RATE_LIMIT_REQUESTS` | Requests per project/mode window | default | default | required/reviewed | No | `100` |
+| `RATE_LIMIT_REQUESTS` | Requests per project/mode window | default | default | required/reviewed | No | `30` |
 | `RATE_LIMIT_WINDOW_SECONDS` | API limit window | default | default | required/reviewed | No | `60` |
 
 ## FX provider
@@ -54,7 +54,9 @@ It verifies USD, EUR, JPY, KRW, and AED pair endpoints without affecting normal 
 
 | Variable | Purpose | Local | Test | Production | Secret |
 |---|---|---|---|---|---|
-| `EARLY_ACCESS_MONTHLY_REQUEST_LIMIT` | Default finite org/project monthly quota | 10000 default | 10000 default | Review; per-record overrides via operator CLI | No |
+| `EARLY_ACCESS_MONTHLY_REQUEST_LIMIT` | Default finite org/project monthly quota | 1000 default | 1000 default | Review; per-record overrides via operator CLI | No |
+| `RESEND_API_KEY` | Sends 80%/100% quota notice emails through Resend | Optional; unset logs notices | Unset | Recommended | Yes |
+| `EMAIL_FROM` | Sender for quota notices, on a domain verified in Resend | Optional | Unset | Required with `RESEND_API_KEY` | No |
 
 Billing variables (`BILLING_*`, `OVERAGE_PRICE_PER_1000_REQUESTS`, `SANDBOX_REQUEST_LIMIT`) are not consumed by active runtime configuration. They are not required, even in production. Approval is mandatory and cannot be enabled by an environment flag. No JWT/session signing secret is used.
 

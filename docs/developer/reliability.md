@@ -14,7 +14,7 @@ PostgreSQL commits the completed response with the quote and quota. Redis is onl
 
 ## Rate limits
 
-The Phase 7 default is 100 requests per 60 seconds per project and mode. Inspect:
+The default is 30 requests per 60 seconds per project and mode. Inspect:
 
 - `RateLimit-Limit`
 - `RateLimit-Remaining`

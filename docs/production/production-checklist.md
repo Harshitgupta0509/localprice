@@ -49,7 +49,7 @@ automatic key distribution or a production migration without a verified backup.
   ```bash
   npm run admin -- organizations
   npm run admin -- approve ORGANIZATION_UUID
-  npm run admin -- quota ORGANIZATION_UUID 10000
+  npm run admin -- quota ORGANIZATION_UUID 1000
   ```
 
 - [ ] Create only a TEST key, store it in the deployment secret manager, then run:

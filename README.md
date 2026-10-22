@@ -4,7 +4,7 @@
 
 Early access is currently available to selected early users while we are validating the pricing engine.
 
-New organizations start **PENDING**. Only a LocalPrice operator can approve API access. Both TEST and LIVE require approval; organization/project quotas default to 10,000 successful operations per UTC calendar month.
+New organizations start **PENDING**. Only a LocalPrice operator can approve API access. Both TEST and LIVE require approval; organization/project quotas default to 1,000 free successful operations per UTC calendar month. Owners and admins are emailed at 80% and 100% of quota, and the platform owner is emailed when a workspace reaches 100%.
 
 Read [Early Access](docs/developer/early-access.md) and the [operator guide](docs/production/early-access-operations.md). Run `npm run admin -- approve ORGANIZATION_UUID` only after reviewing the customer. No automatic approval or unlimited access.
 
@@ -238,7 +238,7 @@ Redis contains temporary FX/response caches and rate-limit counters. PostgreSQL 
 
 Idempotency is scoped by project, TEST/LIVE mode, endpoint, and hashed client key. The normalized payload fingerprint detects conflicts (`409 IDEMPOTENCY_KEY_CONFLICT`). The completed response, quote, successful-operation ledger, and quotas commit together under database locks and a unique identity. Retry returns the original response with `Idempotency-Replayed: true` without consuming quota again, including after Redis cache failure. Durable identities do not expire automatically; the 24-hour TTL applies only to the optional Redis response cache. Redis outages still fail closed at the separate short-term rate limiter. See [Early Access](docs/developer/early-access.md).
 
-Rate limiting uses one atomic Redis counter at `rl:{projectId}:{TEST|LIVE}`. The Phase 5 default is 100 requests per 60 seconds, independently scoped by project and mode. Protected responses include `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset`; exceeded requests also include `Retry-After` and return `429 RATE_LIMIT_EXCEEDED`. Protected endpoints fail closed with `503 REDIS_UNAVAILABLE` when Redis cannot enforce the limit. Public `/health` remains available.
+Rate limiting uses one atomic Redis counter at `rl:{projectId}:{TEST|LIVE}`. The default is 30 requests per 60 seconds, independently scoped by project and mode. Protected responses include `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset`; exceeded requests also include `Retry-After` and return `429 RATE_LIMIT_EXCEEDED`. Protected endpoints fail closed with `503 REDIS_UNAVAILABLE` when Redis cannot enforce the limit. Public `/health` remains available.
 
 Every response includes `X-Request-Id`. A caller ID is preserved only when it contains 1–64 letters, digits, dots, underscores, or hyphens; otherwise LocalPrice generates a cryptographically random ID. Error bodies include the same `requestId` for support correlation.
 
@@ -411,7 +411,7 @@ QUOTE_TTL_MINUTES=30
 REDIS_URL="rediss://default:password@host:6379"
 REDIS_CONNECT_TIMEOUT_MS=5000
 IDEMPOTENCY_TTL_SECONDS=86400
-RATE_LIMIT_REQUESTS=100
+RATE_LIMIT_REQUESTS=30
 RATE_LIMIT_WINDOW_SECONDS=60
 REQUEST_BODY_LIMIT=16kb
 CORS_ALLOWED_ORIGINS=""
