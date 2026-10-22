@@ -12,10 +12,11 @@ import { UsagePage } from './pages/UsagePage';
 import { FeedbackPage } from './pages/FeedbackPage';
 import { OwnerConsolePage } from './pages/OwnerConsolePage';
 import { OwnerLoginPage } from './pages/OwnerLoginPage';
+import { PlaygroundPage } from './pages/PlaygroundPage';
 
 export function App() {
   const { user, loading, isPlatformAdmin } = useAuth();
-  if (loading) return <div className="center-screen"><div className="loader" />Loading LocalPrice…</div>;
+  if (loading) return <div className="center-screen" role="status"><span className="loader" aria-hidden="true" />Loading LocalPrice…</div>;
   return <Routes>
     <Route path="/login" element={user ? <Navigate to="/app" /> : <AuthPage mode="login" />} />
     <Route path="/signup" element={<AuthPage mode="signup" />} />
@@ -24,6 +25,7 @@ export function App() {
     <Route path="/owner" element={!user ? <Navigate to="/owner/login" replace /> : isPlatformAdmin ? <OwnerConsolePage /> : <Navigate to="/owner/login" replace />} />
     <Route path="app" element={user ? <DashboardLayout /> : <Navigate to="/login" replace />}>
       <Route index element={<OverviewPage />} />
+      <Route path="playground" element={<PlaygroundPage />} />
       <Route path="projects" element={<ProjectsPage />} />
       <Route path="api-keys" element={<ApiKeysPage />} />
       <Route path="pricing-rules" element={<PricingRulesPage />} />

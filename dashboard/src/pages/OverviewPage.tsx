@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowRight, Check, History } from 'lucide-react';
 import { api } from '../api';
 import { useDashboard } from '../components/DashboardLayout';
-import { Card, ErrorNotice, PageHeader, Status } from '../components/Ui';
+import { EmptyState, Meter, Notice, PageHeader, Panel, Skeleton, errorMessage, formatDate, formatDateTime, formatNumber } from '../components/Ui';
 
 type Overview = { activeProjects: number; quotesCreated: number; requestsThisMonth: number; quoteRequestsThisMonth: number; verificationRequestsThisMonth: number; usageByMode: Record<string, number>; recentActivity: { id: string; action: string; resourceType: string; createdAt: string }[] };
 type Quota = { organization: { limit: number; used: number; remaining: number }; periodEnd: string; rateLimit: { requests: number; windowSeconds: number } };
+
+const sentence = (action: string) => action.replaceAll('_', ' ').toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
 
 export function OverviewPage() {
   const { organization, projects } = useDashboard();
@@ -14,35 +17,68 @@ export function OverviewPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    setError('');
+    setError(''); setData(undefined);
     void Promise.all([
       api<Overview>(`/organizations/${organization.id}/overview`),
       api<Quota>(`/organizations/${organization.id}/quota`),
     ]).then(([overview, currentQuota]) => { setData(overview); setQuota(currentQuota); })
-      .catch((cause) => setError(cause instanceof Error ? cause.message : 'Unable to load your workspace.'));
+      .catch((cause) => setError(errorMessage(cause, 'Unable to load your workspace.')));
   }, [organization.id]);
 
-  const percent = quota?.organization.limit ? Math.min(100, (quota.organization.used / quota.organization.limit) * 100) : 0;
+  const approved = organization.accessStatus === 'APPROVED';
+  const hasKey = projects.some((project) => (project._count?.apiKeys ?? 0) > 0);
   const steps = [
-    { complete: Boolean(organization.accessRequestedAt) || organization.accessStatus === 'APPROVED', title: 'Submit access request', detail: organization.accessRequestedAt ? 'Application received' : 'Send your workspace for review', href: '/app' },
-    { complete: organization.accessStatus === 'APPROVED', title: 'Owner approval', detail: organization.accessStatus === 'APPROVED' ? 'Access approved' : 'Waiting for LocalPrice review', href: '/app' },
-    { complete: projects.length > 0, title: 'Create a project', detail: projects.length ? `${projects.length} project${projects.length === 1 ? '' : 's'} ready` : 'Separate keys and pricing configuration', href: '/app/projects' },
-    { complete: projects.some((project) => (project._count?.apiKeys ?? 0) > 0), title: 'Create an API key', detail: organization.accessStatus === 'APPROVED' ? 'Generate a TEST key to integrate' : 'Available after approval', href: '/app/api-keys' },
+    { done: Boolean(organization.accessRequestedAt) || approved, title: 'Request access', detail: 'Send your workspace for review', to: '/app' },
+    { done: approved, title: 'Get approved', detail: approved ? 'Your workspace can use the API' : 'LocalPrice reviews each workspace by hand', to: '/app' },
+    { done: projects.length > 0, title: 'Create a project', detail: 'One per product; it keeps keys, rules and usage together', to: '/app/projects' },
+    { done: hasKey, title: 'Create a TEST key', detail: 'Hand it to your developer with the quick start', to: '/app/api-keys' },
+    { done: (data?.quotesCreated ?? 0) > 0, title: 'Create your first quote', detail: 'Try a price in the Playground, then call the API', to: '/app/playground' },
+    { done: (data?.usageByMode.LIVE ?? 0) > 0, title: 'Go live', detail: 'Use a LIVE key and verify each quote at checkout', to: '/app/api-keys' },
   ];
+  const doneCount = steps.filter((step) => step.done).length;
+  const next = steps.find((step) => !step.done);
 
   return <>
-    <PageHeader title={`Welcome back${organization.name ? `, ${organization.name}` : ''}`} description="Your regional pricing workspace, access status, and API activity." action={<Status value={organization.accessStatus} />} />
-    {error && <ErrorNotice message={error} />}
-    <div className="metric-grid client-metrics">
-      <Card><small>Monthly operations</small><strong className="metric">{quota?.organization.used.toLocaleString() ?? '—'}<small> / {quota?.organization.limit.toLocaleString() ?? '—'}</small></strong><div className="mini-progress"><i style={{ transform: `scaleX(${percent / 100})` }} /></div><span>{quota?.organization.remaining.toLocaleString() ?? '—'} remaining</span></Card>
-      <Card><small>Active projects</small><strong className="metric">{data?.activeProjects ?? '—'}</strong><span>Each project has isolated keys</span></Card>
-      <Card><small>Quotes created</small><strong className="metric">{data?.quotesCreated ?? '—'}</strong><span>Verified regional prices</span></Card>
-      <Card><small>Checkout verifications</small><strong className="metric">{data?.verificationRequestsThisMonth ?? '—'}</strong><span>This calendar month</span></Card>
+    <PageHeader title="Overview" description={`How ${organization.name} is doing with LocalPrice this month.`}
+      actions={<Link className="button primary" to="/app/playground">Try a price<ArrowRight size={15} aria-hidden="true" /></Link>} />
+    {error && <Notice tone="bad" title="Overview could not load">{error}</Notice>}
+
+    <div className="overview-grid">
+      <Panel title="Get LocalPrice running" description={doneCount === steps.length ? 'Setup is complete. Your integration is live.' : `${doneCount} of ${steps.length} steps done${next ? ` · next: ${next.title.toLowerCase()}` : ''}`}
+        className="setup-panel">
+        <ol className="steps">
+          {steps.map((step, index) => <li key={step.title} className={step.done ? 'done' : step === next ? 'current' : ''}>
+            <Link to={step.to}>
+              <span className="step-mark" aria-hidden="true">{step.done ? <Check size={14} strokeWidth={3} /> : index + 1}</span>
+              <span><strong>{step.title}</strong><small>{step.detail}</small></span>
+              {step === next && <ArrowRight size={16} className="step-go" aria-hidden="true" />}
+            </Link>
+          </li>)}
+        </ol>
+      </Panel>
+
+      <Panel title="This month" description={quota ? `Free quota resets ${formatDate(quota.periodEnd)}` : 'Loading usage…'} actions={<Link className="text-link" to="/app/usage">Details</Link>}>
+        {!quota ? <Skeleton rows={4} /> : <>
+          <div className="quota-figure">
+            <strong className="num">{formatNumber(quota.organization.used)}</strong>
+            <span>of {formatNumber(quota.organization.limit)} free operations used</span>
+          </div>
+          <Meter used={quota.organization.used} limit={quota.organization.limit} label="Monthly operations used" />
+          <dl className="stat-list">
+            <div><dt>Quotes created</dt><dd className="num">{formatNumber(data?.quoteRequestsThisMonth)}</dd></div>
+            <div><dt>Checkout verifications</dt><dd className="num">{formatNumber(data?.verificationRequestsThisMonth)}</dd></div>
+            <div><dt>TEST requests</dt><dd className="num">{formatNumber(data?.usageByMode.TEST ?? 0)}</dd></div>
+            <div><dt>LIVE requests</dt><dd className="num">{formatNumber(data?.usageByMode.LIVE ?? 0)}</dd></div>
+          </dl>
+          <p className="hint">Only successful quote creations and verifications count. Short-term limit: {quota.rateLimit.requests} requests per {quota.rateLimit.windowSeconds} seconds per project and key mode.</p>
+        </>}
+      </Panel>
     </div>
-    <div className="client-overview-grid">
-      <Card className="getting-started-card"><div className="row between"><div><span className="eyebrow">Integration path</span><h2>Get LocalPrice running</h2></div><a className="button" href="/docs/#quickstart" target="_blank" rel="noreferrer">Open quick start</a></div><div className="setup-steps">{steps.map((step, index) => <Link className="setup-step" to={step.href} key={step.title}><span className={step.complete ? 'step-index complete' : 'step-index'}>{step.complete ? '✓' : index + 1}</span><div><strong>{step.title}</strong><small>{step.detail}</small></div><span className="step-arrow">→</span></Link>)}</div></Card>
-      <Card><span className="eyebrow">Environments</span><h2>API activity</h2><div className="environment-row"><span><i className="environment-dot test" />TEST</span><strong>{data?.usageByMode.TEST ?? 0}</strong></div><div className="environment-row"><span><i className="environment-dot live" />LIVE</span><strong>{data?.usageByMode.LIVE ?? 0}</strong></div><p className="rate-note">Short-term limit: {quota?.rateLimit.requests ?? '—'} requests per {quota?.rateLimit.windowSeconds ?? '—'} seconds.</p></Card>
-    </div>
-    <Card><div className="row between"><div><span className="eyebrow">Audit trail</span><h2>Recent workspace activity</h2></div></div><div className="activity-list">{data?.recentActivity.length ? data.recentActivity.map((event) => <div key={event.id}><span className="activity-dot" /><div><strong>{event.action.replaceAll('_', ' ')}</strong><small>{event.resourceType} · {new Date(event.createdAt).toLocaleString()}</small></div></div>) : <p className="muted">Activity will appear as you configure your workspace.</p>}</div></Card>
+
+    <Panel title="Recent activity" description="Changes made in this workspace, newest first." flush>
+      {!data ? <Skeleton rows={3} /> : data.recentActivity.length ? <ul className="activity">
+        {data.recentActivity.map((event) => <li key={event.id}><span className="activity-dot" aria-hidden="true" /><span><strong>{sentence(event.action)}</strong><small>{event.resourceType.toLowerCase()}</small></span><time>{formatDateTime(event.createdAt)}</time></li>)}
+      </ul> : <EmptyState icon={History} title="No activity yet">Creating projects, keys and pricing rules will show up here.</EmptyState>}
+    </Panel>
   </>;
 }

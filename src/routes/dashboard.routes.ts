@@ -32,6 +32,7 @@ import { getAnalytics } from '../services/analytics.service.js';
 import { getQuota } from '../services/early-access.service.js';
 import { feedbackSchema, submitFeedback } from '../services/feedback.service.js';
 import { requirePlatformAdmin } from '../middleware/platform-admin.js';
+import { createQuoteSchema } from '../schemas/quote.schema.js';
 
 export const dashboardRouter = Router();
 
@@ -46,6 +47,7 @@ dashboardRouter.get('/organizations', asyncHandler(dashboardController.listOrgan
 
 // Platform-owner routes remain separate from customer organization authorization.
 dashboardRouter.get('/admin/overview', requirePlatformAdmin, asyncHandler(dashboardController.platformOverview));
+dashboardRouter.get('/admin/feedback', requirePlatformAdmin, asyncHandler(dashboardController.platformFeedback));
 dashboardRouter.get('/admin/organizations', requirePlatformAdmin, validate(platformOrganizationQuerySchema, 'query'), asyncHandler(dashboardController.platformOrganizations));
 dashboardRouter.get('/admin/organizations/:organizationId', requirePlatformAdmin, validate(organizationParamsSchema, 'params'), asyncHandler(dashboardController.platformOrganization));
 dashboardRouter.post('/admin/organizations/:organizationId/access', requirePlatformAdmin, requireCsrf, validate(organizationParamsSchema, 'params'), validate(platformAccessSchema, 'body'), asyncHandler(dashboardController.platformOrganizationAccess));
@@ -97,6 +99,10 @@ dashboardRouter.post('/organizations/:organizationId/projects/:projectId/api-key
 dashboardRouter.post('/organizations/:organizationId/projects/:projectId/api-keys/:apiKeyId/rotate',
   validate(apiKeyParamsSchema, 'params'), requireOrganizationRole('OWNER', 'ADMIN'), requireProjectInOrganization, requireCsrf,
   asyncHandler(dashboardController.rotateApiKey));
+
+dashboardRouter.post('/organizations/:organizationId/projects/:projectId/playground',
+  validate(projectParamsSchema, 'params'), requireOrganizationRole(), requireProjectInOrganization, requireCsrf,
+  validate(createQuoteSchema, 'body'), asyncHandler(dashboardController.previewQuote));
 
 dashboardRouter.get('/organizations/:organizationId/projects/:projectId/pricing-rules',
   validate(projectParamsSchema, 'params'), requireOrganizationRole(), requireProjectInOrganization,

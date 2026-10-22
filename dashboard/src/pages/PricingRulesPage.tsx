@@ -1,20 +1,89 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { api, DashboardApiError } from '../api';
+import { Link } from 'react-router-dom';
+import { SlidersHorizontal } from 'lucide-react';
+import { api } from '../api';
 import { useDashboard } from '../components/DashboardLayout';
-import { Card, ErrorNotice, PageHeader } from '../components/Ui';
+import { EmptyState, Notice, PageHeader, Panel, Skeleton, errorMessage } from '../components/Ui';
 
-const constraintFields = ['maximumRegionalDiscountPercent', 'minimumRevenueRetentionPercent', 'minimumLocalizedPriceINR', 'maximumLocalizedPriceINR'] as const;
+type Rules = { defaultProductType?: string; sellerConstraints?: Record<string, number> };
+const productTypes = [['saas', 'SaaS'], ['ai_tool', 'AI tool'], ['developer_tool', 'Developer tool'], ['creator_tool', 'Creator tool'], ['online_course', 'Online course'], ['gaming', 'Gaming']] as const;
+const constraints = [
+  ['maximumRegionalDiscountPercent', 'Largest discount', '%', 'The INR price never falls more than this below the straight FX conversion.'],
+  ['minimumRevenueRetentionPercent', 'Keep at least', '%', 'Share of the FX-converted price you always keep.'],
+  ['minimumLocalizedPriceINR', 'Lowest INR price', '₹', 'Absolute floor for any localized price.'],
+  ['maximumLocalizedPriceINR', 'Highest INR price', '₹', 'Absolute ceiling for any localized price.'],
+] as const;
+
 export function PricingRulesPage() {
-  const { organization, projects, canManage } = useDashboard(); const [projectId, setProjectId] = useState(projects[0]?.id ?? '');
-  const [rules, setRules] = useState<Record<string, any>>({}); const [message, setMessage] = useState(''); const [error, setError] = useState('');
-  useEffect(() => { if (!projectId && projects[0]) setProjectId(projects[0].id); }, [projects]);
-  useEffect(() => { if (projectId) void api<Record<string, any>>(`/organizations/${organization.id}/projects/${projectId}/pricing-rules`).then(setRules); }, [projectId]);
+  const { organization, projects, canManage } = useDashboard();
+  const [selection, setSelection] = useState('');
+  const projectId = projects.find((project) => project.id === selection)?.id ?? projects[0]?.id ?? '';
+  const [rules, setRules] = useState<Rules>();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const path = `/organizations/${organization.id}/projects/${projectId}/pricing-rules`;
+
+  useEffect(() => {
+    if (!projectId) return;
+    let active = true;
+    setRules(undefined); setMessage(''); setError('');
+    void api<Rules>(path).then((value) => { if (active) setRules(value ?? {}); })
+      .catch((cause) => { if (active) { setRules({}); setError(errorMessage(cause, 'Unable to load pricing rules.')); } });
+    return () => { active = false; };
+  }, [path, projectId]);
+
   const save = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); setError(''); setMessage(''); const form = new FormData(event.currentTarget);
-    const sellerConstraints = Object.fromEntries(constraintFields.flatMap((field) => { const value = form.get(field); return value === '' || value === null ? [] : [[field, Number(value)]]; }));
+    event.preventDefault(); setError(''); setMessage(''); setBusy(true);
+    const form = new FormData(event.currentTarget);
+    const sellerConstraints = Object.fromEntries(constraints.flatMap(([field]) => { const value = form.get(field); return value === '' || value === null ? [] : [[field, Number(value)]]; }));
     const payload = { defaultProductType: form.get('defaultProductType') || undefined, roundingStrategy: 'nearest_local_price_point', ...(Object.keys(sellerConstraints).length ? { sellerConstraints } : {}) };
-    try { const saved = await api<Record<string, any>>(`/organizations/${organization.id}/projects/${projectId}/pricing-rules`, { method: 'PUT', body: JSON.stringify(payload) }); setRules(saved); setMessage('Pricing defaults saved.'); }
-    catch (cause) { setError(cause instanceof DashboardApiError ? cause.message : 'Unable to save pricing rules.'); }
+    try { setRules(await api<Rules>(path, { method: 'PUT', body: JSON.stringify(payload) })); setMessage('Pricing rules saved. New quotes for this project use them right away.'); }
+    catch (cause) { setError(errorMessage(cause, 'Unable to save pricing rules.')); }
+    finally { setBusy(false); }
   };
-  return <><PageHeader title="Pricing Rules" description="Project defaults apply when an API request omits that field." /><div className="toolbar"><select value={projectId} onChange={(event) => setProjectId(event.target.value)}>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></div><Card className="form-card"><div className="precedence"><b>Precedence</b><span>Request constraint</span><i>overrides</i><span>Project default</span><i>overrides</i><span>LocalPrice default</span></div>{error && <ErrorNotice message={error} />}{message && <div className="notice success">{message}</div>}<form className="rule-form" onSubmit={save}><label>Default product type<select name="defaultProductType" defaultValue={rules.defaultProductType ?? ''} disabled={!canManage}><option value="">Require in request</option>{['saas','ai_tool','developer_tool','creator_tool','online_course','gaming'].map((value) => <option key={value}>{value}</option>)}</select></label>{constraintFields.map((field) => <label key={`${projectId}-${field}`}>{field.replace(/([A-Z])/g, ' $1')}<input name={field} type="number" min="0" step="0.01" defaultValue={rules.sellerConstraints?.[field] ?? ''} disabled={!canManage} /></label>)}{canManage && <button className="button primary">Save pricing rules</button>}</form></Card></>;
+
+  if (!projects.length) return <>
+    <PageHeader title="Pricing rules" description="Guardrails for localized prices." />
+    <Panel><EmptyState icon={SlidersHorizontal} title="Create a project first" action={<Link className="button primary" to="/app/projects">Create project</Link>}>Rules are set per project.</EmptyState></Panel>
+  </>;
+
+  return <>
+    <PageHeader title="Pricing rules" description="Guardrails for localized prices in this project. A value sent in an API request always wins over these defaults." />
+    <div className="toolbar">
+      <label className="field inline">Project<select value={projectId} onChange={(event) => setSelection(event.target.value)}>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
+    </div>
+    <div className="rules-layout">
+      <Panel title="Defaults and limits">
+        {!rules ? <Skeleton rows={5} /> : <form key={`${projectId}-${JSON.stringify(rules)}`} className="form" onSubmit={(event) => void save(event)}>
+          <label className="field">Default product type
+            <select name="defaultProductType" defaultValue={rules.defaultProductType ?? ''} disabled={!canManage}>
+              <option value="">None: every request must send one</option>
+              {productTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            <small>Used when a localized request does not say what kind of product it is.</small>
+          </label>
+          <div className="field-grid">
+            {constraints.map(([field, label, unit, help]) => <label className="field" key={field}>{label}
+              <span className={`affix ${unit === '₹' ? 'before' : 'after'}`} data-unit={unit}>
+                <input name={field} type="number" min="0" max={unit === '%' ? 100 : undefined} step="0.01" placeholder="No limit" defaultValue={rules.sellerConstraints?.[field] ?? ''} disabled={!canManage} />
+              </span>
+              <small>{help}</small>
+            </label>)}
+          </div>
+          {error && <Notice tone="bad">{error}</Notice>}
+          {message && <Notice tone="ok">{message}</Notice>}
+          {canManage ? <div><button className="button primary" disabled={busy}>{busy ? 'Saving…' : 'Save rules'}</button></div> : <p className="hint">Only owners and admins can change pricing rules.</p>}
+        </form>}
+      </Panel>
+      <Panel title="Which value wins">
+        <ol className="precedence">
+          <li><strong>The API request</strong><span>Constraints sent with a quote request</span></li>
+          <li><strong>This project</strong><span>The rules on this page</span></li>
+          <li><strong>LocalPrice defaults</strong><span>Built-in India pricing model</span></li>
+        </ol>
+        <p className="hint">Check a rule's effect in the <Link className="text-link" to="/app/playground">Playground</Link> before changing it for live traffic. FX-only quotes ignore these limits.</p>
+      </Panel>
+    </div>
+  </>;
 }

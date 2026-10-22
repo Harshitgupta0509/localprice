@@ -24,6 +24,62 @@ export const getPlatformOverview = async () => {
   };
 };
 
+export type OrganizationActivity = {
+  usedThisMonth: number; activeKeys: number; quotes: number; verifiedQuotes: number; liveQuotes: number;
+  lastQuoteAt: Date | null; feedbackCount: number;
+};
+
+// Activation and usage signals for customer validation. Best effort: a failure
+// returns no activity rather than hiding the access controls that sit beside it.
+const getOrganizationActivity = async (organizationIds: string[]) => {
+  const activity = new Map<string, OrganizationActivity>();
+  if (!organizationIds.length) return activity;
+  const { periodStart } = calendarMonthPeriod();
+  try {
+    const rows = await prisma.$queryRaw<(OrganizationActivity & { organizationId: string })[]>(Prisma.sql`
+      SELECT
+        o."id"::text AS "organizationId",
+        COALESCE((SELECT qp."used" FROM ${sqlTable('QuotaPeriod')} qp
+          WHERE qp."organizationId" = o."id" AND qp."scopeKey" = 'organization' AND qp."periodStart" = ${periodStart}), 0)::int AS "usedThisMonth",
+        (SELECT COUNT(*)::int FROM ${sqlTable('ApiKey')} k INNER JOIN ${sqlTable('Project')} p ON p."id" = k."projectId"
+          WHERE p."organizationId" = o."id" AND k."status"::text = 'ACTIVE') AS "activeKeys",
+        (SELECT COUNT(*)::int FROM ${sqlTable('Quote')} q INNER JOIN ${sqlTable('Project')} p ON p."id" = q."projectId"
+          WHERE p."organizationId" = o."id") AS "quotes",
+        (SELECT COUNT(*)::int FROM ${sqlTable('Quote')} q INNER JOIN ${sqlTable('Project')} p ON p."id" = q."projectId"
+          WHERE p."organizationId" = o."id" AND q."firstVerifiedAt" IS NOT NULL) AS "verifiedQuotes",
+        (SELECT COUNT(*)::int FROM ${sqlTable('Quote')} q INNER JOIN ${sqlTable('Project')} p ON p."id" = q."projectId"
+          WHERE p."organizationId" = o."id" AND q."apiMode"::text = 'LIVE') AS "liveQuotes",
+        (SELECT MAX(q."createdAt") FROM ${sqlTable('Quote')} q INNER JOIN ${sqlTable('Project')} p ON p."id" = q."projectId"
+          WHERE p."organizationId" = o."id") AS "lastQuoteAt",
+        (SELECT COUNT(*)::int FROM ${sqlTable('Feedback')} f WHERE f."organizationId" = o."id") AS "feedbackCount"
+      FROM ${sqlTable('Organization')} o
+      WHERE o."id"::text IN (${Prisma.join(organizationIds)})
+    `);
+    for (const { organizationId, ...row } of rows) activity.set(organizationId, row);
+  } catch {
+    // Signals are optional context for the owner; access decisions never wait on them.
+  }
+  return activity;
+};
+
+export const listPlatformFeedback = async () => {
+  const feedback = await prisma.feedback.findMany({
+    orderBy: { createdAt: 'desc' }, take: 200,
+    select: { id: true, organizationId: true, userId: true, rating: true, comment: true, projectId: true, quoteId: true, createdAt: true,
+      organization: { select: { name: true } } },
+  });
+  const [users, projects] = await Promise.all([
+    prisma.user.findMany({ where: { id: { in: [...new Set(feedback.map((entry) => entry.userId))] } }, select: { id: true, name: true, email: true } }),
+    prisma.project.findMany({ where: { id: { in: [...new Set(feedback.flatMap((entry) => entry.projectId ? [entry.projectId] : []))] } }, select: { id: true, name: true } }),
+  ]);
+  return feedback.map(({ organization, userId, projectId, ...entry }) => ({
+    ...entry,
+    organizationName: organization.name,
+    author: users.find((user) => user.id === userId) ?? null,
+    project: projects.find((project) => project.id === projectId) ?? null,
+  }));
+};
+
 export const listPlatformOrganizations = async (status?: 'PENDING' | 'APPROVED' | 'DISABLED' | 'REVOKED') => {
   type QueueRow = { id: string; name: string; accessStatus: 'PENDING' | 'APPROVED' | 'DISABLED' | 'REVOKED'; monthlyRequestLimit: number; createdAt: Date; projectCount: number };
   const where = status ? Prisma.sql`WHERE o."accessStatus"::text = ${status}` : Prisma.empty;
@@ -57,9 +113,11 @@ export const listPlatformOrganizations = async (status?: 'PENDING' | 'APPROVED' 
   } catch {
     // Owner identity is helpful context, never a dependency for access control.
   }
+  const activity = await getOrganizationActivity(organizations.map((organization) => organization.id));
   const priority = { PENDING: 0, APPROVED: 1, DISABLED: 2, REVOKED: 3 } as const;
   const results = organizations.map((organization) => ({
     ...organization,
+    activity: activity.get(organization.id) ?? null,
     memberships: membershipRows.filter((membership) => membership.organizationId === organization.id).map((membership) => ({
       role: membership.role,
       user: { name: membership.name, email: membership.email },

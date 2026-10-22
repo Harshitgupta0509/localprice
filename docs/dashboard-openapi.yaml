@@ -302,6 +302,19 @@ paths:
       responses:
         "201":
           description: Replacement secret returned once
+  /organizations/{organizationId}/projects/{projectId}/playground:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - $ref: "#/components/parameters/ProjectId"
+    post:
+      summary: Preview a TEST quote with this project's pricing rules (approved workspaces)
+      description: Takes the same body as POST /v1/prices/quote and returns the same
+        shape with `preview: true` and no `quoteId`. Nothing is saved and no quota is used.
+      responses:
+        "200":
+          description: Unsaved quote preview
+        "403":
+          description: Workspace is not approved
   /organizations/{organizationId}/projects/{projectId}/pricing-rules:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"

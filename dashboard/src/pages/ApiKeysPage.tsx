@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { KeyRound } from 'lucide-react';
 import { api } from '../api';
 import { useDashboard } from '../components/DashboardLayout';
-import { Card, Empty, ErrorNotice, PageHeader, Status } from '../components/Ui';
+import { Badge, CopyButton, EmptyState, Notice, PageHeader, Panel, SecretDialog, Skeleton, errorMessage, formatDate, formatDateTime, useConfirm } from '../components/Ui';
 
 type Key = { id: string; maskedKey: string; mode: 'TEST' | 'LIVE'; status: string; createdAt: string; lastUsedAt: string | null };
 type CreatedKey = Key & { key: string };
@@ -16,51 +17,81 @@ export function ApiKeysPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const confirm = useConfirm();
   const path = `/organizations/${organization.id}/projects/${projectId}/api-keys`;
   const approved = organization.accessStatus === 'APPROVED';
+  const baseUrl = `${window.location.origin}/v1`;
 
   useEffect(() => {
     let active = true;
-    setKeys([]); setError(''); setSecret(''); setCopied(false);
+    setKeys([]); setError(''); setSecret('');
     if (!projectId) { setLoading(false); return; }
     setLoading(true);
     void api<Key[]>(path).then((result) => { if (active) setKeys(result); })
-      .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : 'Unable to load API keys.'); })
+      .catch((cause) => { if (active) setError(errorMessage(cause, 'Unable to load API keys.')); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [path, projectId]);
 
   const mutate = async (operation: 'create' | 'revoke' | 'rotate', key?: Key, mode?: 'TEST' | 'LIVE') => {
-    if (busy) return;
-    if (operation !== 'create' && !window.confirm(`${operation === 'revoke' ? 'Revoke' : 'Replace'} this key? Integrations using it will stop working immediately.`)) return;
-    setBusy(true); setError(''); setCopied(false);
+    setBusy(true); setError('');
     try {
       const result = await api<CreatedKey | Key>(operation === 'create' ? path : `${path}/${key!.id}/${operation}`, {
         method: 'POST', ...(mode ? { body: JSON.stringify({ mode }) } : {}),
       });
       if ('key' in result) setSecret(result.key);
       setKeys(await api<Key[]>(path));
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to update API key.'); }
+    } catch (cause) { setError(errorMessage(cause, 'Unable to update the API key.')); }
     finally { setBusy(false); }
   };
+  const ask = (operation: 'revoke' | 'rotate', key: Key) => confirm.ask({
+    title: operation === 'revoke' ? 'Revoke this key?' : 'Replace this key?',
+    body: <p>{operation === 'revoke' ? 'Requests using' : 'A new key is created and'} <code>{key.maskedKey}</code> {operation === 'revoke' ? 'will be rejected immediately. This cannot be undone.' : 'stops working immediately. Update your backend with the new key right away.'}</p>,
+    confirmLabel: operation === 'revoke' ? 'Revoke key' : 'Replace key', danger: true,
+    run: () => mutate(operation, key),
+  });
 
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(secret); setCopied(true); }
-    catch { setError('Clipboard unavailable. Select and copy the key manually.'); }
-  };
+  if (!projects.length) return <>
+    <PageHeader title="API keys" description="Keys let your backend call LocalPrice." />
+    <Panel><EmptyState icon={KeyRound} title="Create a project first" action={<Link className="button primary" to="/app/projects">Create project</Link>}>Keys belong to a project, so each product has its own.</EmptyState></Panel>
+  </>;
 
   return <>
-    <PageHeader title="API keys & integration" description="Choose a project, create a key, and share it securely with your developer." />
-    {error && <ErrorNotice message={error} />}
-    {!projects.length ? <Card><h2>Create your first project</h2><p>A project keeps its API keys and pricing settings together.</p><Link className="button primary" to="/app/projects">Create project</Link></Card> : <>
-      <div className="toolbar"><label htmlFor="api-key-project">Project</label><select id="api-key-project" value={projectId} disabled={busy} onChange={(event) => setSelection(event.target.value)}>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select>
-        {canManage && approved && <><button className="button" disabled={busy || loading} onClick={() => void mutate('create', undefined, 'TEST')}>Create TEST key</button><button className="button primary" disabled={busy || loading} onClick={() => void mutate('create', undefined, 'LIVE')}>Create LIVE key</button></>}
-      </div>
-      {!approved && <p role="status">Key creation becomes available after your workspace is approved.</p>}
-      <Card>{loading ? <p role="status">Loading API keys…</p> : keys.length ? <div className="table-wrap"><table><thead><tr><th>Key</th><th>Mode</th><th>Status</th><th>Created</th><th>Last used</th><th>Actions</th></tr></thead><tbody>{keys.map((key) => <tr key={key.id}><td><code>{key.maskedKey}</code></td><td><Status value={key.mode} /></td><td><Status value={key.status} /></td><td>{new Date(key.createdAt).toLocaleDateString()}</td><td>{key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleString() : 'Never'}</td><td>{canManage && key.status === 'ACTIVE' && <div className="row"><button className="text-button" disabled={!approved || busy} onClick={() => void mutate('rotate', key)}>Rotate</button><button className="text-button danger" disabled={busy} onClick={() => void mutate('revoke', key)}>Revoke</button></div>}</td></tr>)}</tbody></table></div> : <Empty>{error ? 'Keys could not be loaded.' : 'No API keys yet. Create a TEST key to begin integration.'}</Empty>}</Card>
-    </>}
-    <Card><h2>Give your developer these three things</h2><ol><li>The API key, shared through a secure channel. Full keys are shown only when created.</li><li>API base URL: <code>{window.location.origin}/v1</code></li><li><a href="/docs/#quickstart">LocalPrice integration guide</a>, including quote creation and checkout verification.</li></ol><p className="security-note">Keep keys in backend environment variables. Never include them in browser code.</p></Card>
-    {secret && <div className="secret-modal" role="dialog" aria-modal="true" aria-labelledby="key-title"><Card><Status value="Shown once" /><h2 id="key-title">Save your new API key</h2><p>Copy it now and share it securely with your developer. It cannot be recovered after closing this window.</p><code>{secret}</code><div className="row"><button className="button primary" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy API key'}</button><button className="button ghost" onClick={() => setSecret('')}>I have saved it</button></div></Card></div>}
+    <PageHeader title="API keys" description="TEST keys are for development, LIVE keys for real customers. Both count toward the same free quota."
+      actions={canManage && approved && <>
+        <button className="button" disabled={busy || loading} onClick={() => void mutate('create', undefined, 'TEST')}>New TEST key</button>
+        <button className="button primary" disabled={busy || loading} onClick={() => void mutate('create', undefined, 'LIVE')}>New LIVE key</button>
+      </>} />
+    {error && <Notice tone="bad">{error}</Notice>}
+    {!approved && <Notice tone="warn" title="Keys unlock after approval">You can still create projects and set pricing rules now.</Notice>}
+    <div className="toolbar">
+      <label className="field inline">Project<select value={projectId} disabled={busy} onChange={(event) => setSelection(event.target.value)}>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
+    </div>
+    <Panel flush>
+      {loading ? <Skeleton rows={3} /> : keys.length ? <div className="table-wrap"><table>
+        <thead><tr><th>Key</th><th>Mode</th><th>Status</th><th>Created</th><th>Last used</th><th><span className="sr-only">Actions</span></th></tr></thead>
+        <tbody>{keys.map((key) => <tr key={key.id} className={key.status !== 'ACTIVE' ? 'muted-row' : undefined}>
+          <td><code>{key.maskedKey}</code></td>
+          <td><Badge value={key.mode} /></td>
+          <td><Badge value={key.status} /></td>
+          <td>{formatDate(key.createdAt)}</td>
+          <td>{key.lastUsedAt ? formatDateTime(key.lastUsedAt) : <span className="muted">Never</span>}</td>
+          <td className="row-actions">{canManage && key.status === 'ACTIVE' && <>
+            <button className="text-link" disabled={!approved || busy} onClick={() => ask('rotate', key)}>Replace</button>
+            <button className="text-link danger" disabled={busy} onClick={() => ask('revoke', key)}>Revoke</button>
+          </>}</td>
+        </tr>)}</tbody>
+      </table></div> : <EmptyState icon={KeyRound} title={error ? 'Keys could not be loaded' : 'No keys for this project yet'}>{approved ? 'Create a TEST key to start integrating.' : 'Keys can be created once your workspace is approved.'}</EmptyState>}
+    </Panel>
+
+    <Panel title="Hand-off to your developer" description="Everything they need to integrate, in one place.">
+      <ol className="handoff">
+        <li><strong>The API key</strong><span>Share it through a password manager or secret store, never in chat or email. Full keys are only shown once, when created.</span></li>
+        <li><strong>The API base URL</strong><span className="copy-line"><code>{baseUrl}</code><CopyButton value={baseUrl} className="button small" /></span></li>
+        <li><strong>The integration guide</strong><span><a className="text-link" href="/docs/#quickstart" target="_blank" rel="noreferrer">Quick start</a>: create a quote, show the INR price, then verify the quote on the server before checkout.</span></li>
+      </ol>
+    </Panel>
+    <SecretDialog secret={secret} onClose={() => setSecret('')} audience="Share it securely with your developer; it cannot be recovered later." />
+    {confirm.element}
   </>;
 }

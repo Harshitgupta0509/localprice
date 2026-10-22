@@ -140,3 +140,8 @@ export const platformProjectAccess: RequestHandler = async (request, response) =
 export const platformProjectQuota: RequestHandler = async (request, response) => { response.json({ data: await platformAdmin.changeProjectQuota(request.params.organizationId as string, request.params.projectId as string, request.body.monthlyRequestLimit, platformOperator(request)) }); };
 export const platformApiKeyCreate: RequestHandler = async (request, response) => { response.status(201).json({ data: await platformAdmin.createPlatformApiKey(request.params.organizationId as string, request.params.projectId as string, request.body.mode, platformOperator(request)) }); };
 export const platformApiKeyRevoke: RequestHandler = async (request, response) => { response.json({ data: await platformAdmin.revokePlatformApiKey(request.params.organizationId as string, request.params.projectId as string, request.params.apiKeyId as string, platformOperator(request)) }); };
+
+export const previewQuote: RequestHandler = async (request, response) => {
+  response.json({ data: await dashboardService.previewQuote(request.dashboardOrganization.organizationId, request.params.projectId as string, request.body) });
+};
+export const platformFeedback: RequestHandler = async (_request, response) => { response.json({ data: await platformAdmin.listPlatformFeedback() }); };

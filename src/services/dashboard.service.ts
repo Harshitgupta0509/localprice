@@ -1,5 +1,7 @@
-import { defaultQuota } from './early-access.service.js';
-import { Prisma } from '@prisma/client';
+import { assertApproved, defaultQuota } from './early-access.service.js';
+import { Prisma, type Quote } from '@prisma/client';
+import type { CreateQuoteInput } from '../schemas/quote.schema.js';
+import { prepareQuote, toQuoteResponse } from './quote.service.js';
 import { prisma } from '../lib/prisma.js';
 import type { PricingRulesInput } from '../schemas/dashboard.schema.js';
 import { AppError } from '../utils/app-error.js';
@@ -295,4 +297,21 @@ export const updateMemberRole = async (organizationId: string, userId: string, r
   });
   await recordAuditEvent({ actorUserId, organizationId, action: 'MEMBER_ROLE_UPDATED', resourceType: 'USER', resourceId: userId, metadata: { role } });
   return membership;
+};
+
+const previewDecimalFields = ['sourceAmount', 'localizedAmount', 'fxRate', 'fxEquivalentAmount', 'affordabilityFactor', 'categoryFactor',
+  'rawRecommendedAmount', 'effectiveFloor', 'effectiveCeiling', 'rangeMin', 'rangeMax'] as const;
+
+// Dashboard playground: runs the real pricing engine with the project's rules
+// as a TEST request, but persists nothing and consumes no quota.
+export const previewQuote = async (organizationId: string, projectId: string, input: CreateQuoteInput, now = new Date()) => {
+  const organization = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { accessStatus: true } });
+  assertApproved(organization.accessStatus);
+  const prepared = await prepareQuote(input, { organizationId, projectId, apiKeyId: 'dashboard-preview', apiMode: 'TEST' }, now);
+  const decimals = Object.fromEntries(previewDecimalFields.map((field) => {
+    const value = prepared[field];
+    return [field, value === null || value === undefined ? null : new Prisma.Decimal(value.toString())];
+  }));
+  const { quoteId: _unsaved, ...preview } = toQuoteResponse({ ...prepared, ...decimals, id: 'preview', publicId: 'preview' } as unknown as Quote, now);
+  return { ...preview, preview: true as const };
 };

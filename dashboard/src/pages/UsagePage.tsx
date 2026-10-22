@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import { useDashboard } from '../components/DashboardLayout';
-import { Card, ErrorNotice, PageHeader, Status } from '../components/Ui';
-import { Breakdown } from '../components/Breakdown';
+import { Breakdown, DailyChart } from '../components/Breakdown';
+import { Meter, Notice, PageHeader, Panel, Skeleton, formatDateTime, formatNumber } from '../components/Ui';
 
 type Counter = { limit: number; used: number; remaining: number };
 type Analytics = {
@@ -18,34 +19,70 @@ type Analytics = {
 
 export function UsagePage() {
   const { organization } = useDashboard();
-  const [data, setData] = useState<Analytics>(), [error, setError] = useState('');
+  const [data, setData] = useState<Analytics>();
+  const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let current = true; setData(undefined); setError('');
     void api<Analytics>(`/organizations/${organization.id}/analytics`).then(value => { if (current) setData(value); })
-      .catch(() => { if (current) setError('Unable to load analytics. Please retry.'); });
+      .catch(() => { if (current) setError('Usage could not be loaded. Try refreshing.'); });
     return () => { current = false; };
   }, [organization.id, revision]);
   const quota = data?.quota;
+
   return <>
-    <PageHeader title="Usage & Analytics" description="Early Access · successful operations, integration depth, and remaining capacity."
-      action={<button className="button" onClick={() => setRevision(value => value + 1)}>Refresh</button>} />
-    {error && <ErrorNotice message={error} />}
-    {!data && !error && <p role="status">Loading usage…</p>}
+    <PageHeader title="Usage" description="Your free quota this month, and how your integration has behaved over the last 90 days."
+      actions={<button className="button" onClick={() => setRevision(value => value + 1)}><RefreshCw size={15} aria-hidden="true" />Refresh</button>} />
+    {error && <Notice tone="bad">{error}</Notice>}
+    {!data && !error && <Panel><Skeleton rows={6} /></Panel>}
     {data && quota && <>
-      <Card><div className="row between"><h2>Monthly Early Access quota</h2><Status value={quota.accessStatus} /></div>
-        <strong className="metric">{quota.organization.used.toLocaleString()} / {quota.organization.limit.toLocaleString()}</strong>
-        <progress className="quota-progress" aria-label="Monthly quota used" value={Math.min(quota.organization.used, quota.organization.limit)} max={Math.max(1, quota.organization.limit)} />
-        <p>{quota.organization.remaining.toLocaleString()} operations remaining · Resets {new Date(quota.periodEnd).toLocaleString()} (UTC calendar month)</p>
-        <p className="muted">Successful creations and verifications count. TEST and LIVE share this quota. Replays, retrievals, failures, and dashboard traffic do not consume it.</p>
-        <p className="muted">Separate short-term limit: {quota.rateLimit.requests} requests / {quota.rateLimit.windowSeconds}s per project and environment.</p>
-        <div className="table-wrap"><table><thead><tr><th>Project</th><th>Used</th><th>Limit</th><th>Remaining</th></tr></thead><tbody>{quota.projects.map(p => <tr key={p.id}><td>{p.name}</td><td>{p.used.toLocaleString()}</td><td>{p.limit.toLocaleString()}</td><td>{p.remaining.toLocaleString()}</td></tr>)}</tbody></table></div>
-      </Card>
-      <p className="muted">Analytics below cover the last 90 days. HTTP metrics are best effort; successful operations and quota are transactionally recorded.</p>
-      <div className="metric-grid">{[['HTTP requests', data.http.requests.toLocaleString()], ['Quotes created', data.creations.toLocaleString()], ['Successful verifications', data.verifications.toLocaleString()], ['Quote verification rate', data.quoteBehavior.verificationRate.toFixed(1) + '%'], ['Active projects', data.activeProjects], ['Error rate', data.http.errorRate.toFixed(1) + '%'], ['Average API latency', data.http.averageLatencyMs.toFixed(0) + ' ms'], ['Expired before verification', data.quoteBehavior.expiredUnverified]].map(([label, value]) => <Card key={label}><small>{label}</small><strong className="metric">{value}</strong></Card>)}</div>
-      <div className="two-column"><Breakdown title="Pricing modes" values={data.pricingModes} /><Breakdown title="Source currencies" values={data.currencies} /><Breakdown title="Localized categories" values={data.categories} /><Breakdown title="HTTP outcomes" values={data.http.outcomes} /><Breakdown title="Repeat project usage" values={data.repeatProjects} /><Breakdown title="Integration funnel · projects" values={data.funnel} /><Breakdown title="Daily successful operations" values={data.daily} /><Breakdown title="Weekly active projects" values={data.activeProjectsByWeek} /></div>
-      <Card><h2>Returning organizations</h2><p>7-day: {data.returningOrganizations7d} · 30-day: {data.returningOrganizations30d}</p><p className="muted">Activity during the window and before it, within available 90-day history. Verification indicates integration—not proof of payment.</p></Card>
-      <Card><h2>Recent successful operations</h2><div className="table-wrap"><table><thead><tr><th>Operation</th><th>Pricing mode</th><th>Currency</th><th>Environment</th><th>Time</th></tr></thead><tbody>{data.recent.map(row => <tr key={row.id}><td>{row.operation}</td><td>{row.pricingMode}</td><td>{row.sourceCurrency}</td><td>{row.apiMode}</td><td>{new Date(row.createdAt).toLocaleString()}</td></tr>)}</tbody></table>{!data.recent.length && <p>No successful operations yet.</p>}</div></Card>
+      <Panel title="Free quota this month" description={`Resets ${formatDateTime(quota.periodEnd)} (UTC month). TEST and LIVE share it.`}>
+        <div className="quota-figure">
+          <strong className="num">{formatNumber(quota.organization.used)}</strong>
+          <span>of {formatNumber(quota.organization.limit)} operations used · {formatNumber(quota.organization.remaining)} left</span>
+        </div>
+        <Meter used={quota.organization.used} limit={quota.organization.limit} label="Workspace quota used" />
+        {quota.projects.length > 0 && <div className="table-wrap spaced"><table>
+          <thead><tr><th>Project</th><th className="meter-col">Used</th><th className="right">Used</th><th className="right">Limit</th></tr></thead>
+          <tbody>{quota.projects.map(project => <tr key={project.id}>
+            <td>{project.name}</td>
+            <td className="meter-col"><Meter used={project.used} limit={project.limit} label={`${project.name} quota used`} /></td>
+            <td className="right num">{formatNumber(project.used)}</td>
+            <td className="right num">{formatNumber(project.limit)}</td>
+          </tr>)}</tbody>
+        </table></div>}
+        <p className="hint">Counted: successful quote creations and verifications. Not counted: retries with the same idempotency key, quote lookups, failed requests and dashboard use. Short-term limit: {quota.rateLimit.requests} requests per {quota.rateLimit.windowSeconds} seconds per project and key mode.</p>
+      </Panel>
+
+      <Panel title="Last 90 days">
+        <dl className="kpis">
+          <div><dt>Quotes created</dt><dd className="num">{formatNumber(data.creations)}</dd></div>
+          <div><dt>Verified at checkout</dt><dd className="num">{formatNumber(data.verifications)}</dd></div>
+          <div><dt>Verification rate</dt><dd className="num">{data.quoteBehavior.verificationRate.toFixed(1)}%</dd></div>
+          <div><dt>Expired unverified</dt><dd className="num">{formatNumber(data.quoteBehavior.expiredUnverified)}</dd></div>
+          <div><dt>API requests</dt><dd className="num">{formatNumber(data.http.requests)}</dd></div>
+          <div><dt>Error rate</dt><dd className="num">{data.http.errorRate.toFixed(1)}%</dd></div>
+          <div><dt>Average latency</dt><dd className="num">{data.http.averageLatencyMs.toFixed(0)} ms</dd></div>
+          <div><dt>Active projects</dt><dd className="num">{formatNumber(data.activeProjects)}</dd></div>
+        </dl>
+        <h3 className="subhead">Successful operations per day</h3>
+        <DailyChart values={data.daily} />
+      </Panel>
+
+      <div className="grid-2">
+        <Panel title="Request outcomes"><Breakdown values={data.http.outcomes} /></Panel>
+        <Panel title="Pricing modes"><Breakdown values={data.pricingModes} /></Panel>
+        <Panel title="Source currencies"><Breakdown values={data.currencies} /></Panel>
+        <Panel title="Product types"><Breakdown values={data.categories} empty="No localized quotes yet." /></Panel>
+      </div>
+
+      <Panel title="Recent successful operations" flush>
+        {data.recent.length ? <div className="table-wrap"><table>
+          <thead><tr><th>Operation</th><th>Pricing</th><th>Currency</th><th>Mode</th><th>Time</th></tr></thead>
+          <tbody>{data.recent.map(row => <tr key={row.id}><td>{row.operation === 'QUOTE_VERIFY' ? 'Verify quote' : 'Create quote'}</td><td>{row.pricingMode.toLowerCase()}</td><td>{row.sourceCurrency}</td><td>{row.apiMode}</td><td>{formatDateTime(row.createdAt)}</td></tr>)}</tbody>
+        </table></div> : <p className="hint pad">No successful operations yet.</p>}
+      </Panel>
+      <p className="hint">Request metrics are best effort. Quota and successful operations are recorded with each request and are exact.</p>
     </>}
   </>;
 }
