@@ -733,3 +733,9 @@ textarea { min-height: 0; resize: vertical; line-height: 1.5; }
 .queue-main.static { cursor: default; }
 .queue-main .request-text { color: var(--ink-2); font-size: 13px; line-height: 1.5; max-width: 70ch; }
 @media (max-width: 860px) { .golive { grid-template-columns: 1fr; } }
+
+/* Google sign-in */
+.google-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; border: 1px solid var(--line, #d7d9e3); font-weight: 600; }
+.google-button:hover { background: #f7f8fb; }
+.auth-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; }
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--line, #d7d9e3); }

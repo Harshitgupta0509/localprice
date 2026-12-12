@@ -43,6 +43,9 @@ export const dashboardRouter = Router();
 
 dashboardRouter.post('/auth/signup', validate(signupSchema, 'body'), enforceDashboardAuthRateLimit, asyncHandler(authController.signup));
 dashboardRouter.post('/auth/login', validate(loginSchema, 'body'), enforceDashboardAuthRateLimit, asyncHandler(authController.login));
+dashboardRouter.get('/auth/google', authController.googleStatus);
+dashboardRouter.get('/auth/google/start', enforceDashboardAuthRateLimit, authController.googleStart);
+dashboardRouter.get('/auth/google/callback', asyncHandler(authController.googleCallback));
 dashboardRouter.post('/auth/owner-login', validate(loginSchema, 'body'), enforceDashboardAuthRateLimit, asyncHandler(authController.ownerLogin));
 
 dashboardRouter.use(requireDashboardSession);

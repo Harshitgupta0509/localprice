@@ -25,7 +25,7 @@ const membershipsForUser = async (userId: string) => prisma.organizationMembersh
   orderBy: { createdAt: 'asc' },
 });
 
-const createSession = async (userId: string, now = new Date()) => {
+export const createSession = async (userId: string, now = new Date()) => {
   const sessionToken = createOpaqueToken();
   const csrfToken = createOpaqueToken();
   const expiresAt = new Date(now.getTime() + SESSION_SECONDS * 1000);
@@ -79,7 +79,7 @@ export const signup = async (input: SignupInput) => {
 
 export const login = async (input: LoginInput) => {
   const user = await prisma.user.findUnique({ where: { email: input.email } });
-  if (!user || !(await verifyPassword(input.password, user.passwordHash, user.passwordSalt))) {
+  if (!user?.passwordHash || !user.passwordSalt || !(await verifyPassword(input.password, user.passwordHash, user.passwordSalt))) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
   }
   const session = await createSession(user.id);
@@ -88,7 +88,7 @@ export const login = async (input: LoginInput) => {
 
 export const ownerLogin = async (input: LoginInput) => {
   const user = await prisma.user.findUnique({ where: { email: input.email } });
-  if (!user || !(await verifyPassword(input.password, user.passwordHash, user.passwordSalt))) {
+  if (!user?.passwordHash || !user.passwordSalt || !(await verifyPassword(input.password, user.passwordHash, user.passwordSalt))) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
   }
   if (!isPlatformAdminEmail(user.email)) {

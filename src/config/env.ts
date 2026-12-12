@@ -30,6 +30,9 @@ const envSchema = z.object({
   // Optional: without both, quota notices are logged instead of emailed.
   RESEND_API_KEY: z.string().optional().transform((value) => value || undefined),
   EMAIL_FROM: z.string().optional().transform((value) => value || undefined),
+  // Optional: both enable "Continue with Google" on the dashboard login and sign-up pages.
+  GOOGLE_CLIENT_ID: z.string().optional().transform((value) => value || undefined),
+  GOOGLE_CLIENT_SECRET: z.string().optional().transform((value) => value || undefined),
   // Optional: enables /v1/internal/* scheduled jobs (Vercel Cron sends it as a Bearer token).
   CRON_SECRET: z.string().optional().transform((value) => value || undefined)
     .refine((value) => value === undefined || value.length >= 32, 'CRON_SECRET must be at least 32 characters'),
