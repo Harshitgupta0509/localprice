@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3, BookOpen, FlaskConical, FolderKanban, Gauge, KeyRound, LayoutDashboard, LogOut, Menu, MessageSquareText,
-  ReceiptText, Settings2, SlidersHorizontal, X,
+  ReceiptText, Settings2, Tags, X,
 } from 'lucide-react';
 import { api } from '../api';
 import { useAuth, type Organization } from '../auth';
@@ -66,7 +66,7 @@ function QuotaNotice({ organizationId }: { organizationId: string }) {
 
 const navigation = [
   { group: 'Get started', items: [['/app', 'Overview', LayoutDashboard], ['/app/playground', 'Playground', FlaskConical]] },
-  { group: 'Build', items: [['/app/projects', 'Projects', FolderKanban], ['/app/api-keys', 'API keys', KeyRound], ['/app/pricing-rules', 'Pricing rules', SlidersHorizontal]] },
+  { group: 'Build', items: [['/app/projects', 'Projects', FolderKanban], ['/app/api-keys', 'API keys', KeyRound], ['/app/pricing', 'Plans & pricing', Tags]] },
   { group: 'Monitor', items: [['/app/quotes', 'Quotes', ReceiptText], ['/app/usage', 'Usage', BarChart3]] },
   { group: 'Workspace', items: [['/app/settings', 'Team & settings', Settings2], ['/app/feedback', 'Feedback', MessageSquareText]] },
 ] as const;
@@ -103,7 +103,7 @@ export function DashboardLayout() {
   return <div className={`shell ${menuOpen ? 'menu-open' : ''}`}>
     <aside className="sidebar" aria-label="Workspace navigation">
       <div className="sidebar-top">
-        <Link to="/app" className="brand"><span className="brand-mark">L</span>LocalPrice</Link>
+        <Link to="/app" className="brand"><span className="brand-mark">₹</span>LocalPrice</Link>
         <button className="icon-button sidebar-close" aria-label="Close menu" onClick={() => setMenuOpen(false)}><X size={18} /></button>
       </div>
       <label className="workspace-switch">

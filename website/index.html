@@ -3,60 +3,310 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="LocalPrice is regional pricing infrastructure for companies selling digital products to India." />
-  <title>LocalPrice — Regional pricing infrastructure for India</title>
+  <meta name="description" content="LocalPrice helps global software, AI and course sellers price for India: fair rupee prices like ₹1,499 that never fall below your costs, and that work with the checkout you already use." />
+  <meta name="theme-color" content="#faf5ec" />
+  <title>LocalPrice — Price your product for India</title>
   <base href="/website/" />
-  <link rel="stylesheet" href="styles.css" />
-  <link rel="stylesheet" href="components/currency-convergence.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Instrument+Serif:ital@0;1&family=Tiro+Devanagari+Hindi&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="tokens.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=bazaar-2" />
 </head>
 <body>
-  <header><a class="brand" href="#"><span>L</span>LocalPrice</a><nav><a href="#how">How it works</a><a href="#developers">Developers</a><a href="#pricing">Early Access</a><a href="/docs/">Docs</a></nav><a class="button small" href="/signup">Apply for API Access</a></header>
-  <main>
-    <section class="conversion-hero" data-currency-convergence aria-labelledby="conversion-title">
-      <div class="conversion-hero__sticky">
-        <div class="conversion-hero__ambient"></div>
-        <i class="conversion-hero__orb o1"></i><i class="conversion-hero__orb o2"></i><i class="conversion-hero__orb o3"></i>
-        <div class="conversion-copy">
-          <div class="conversion-copy__eyebrow">Deterministic India pricing infrastructure</div>
-          <h1 id="conversion-title">From global prices to <em>India-optimized INR.</em></h1>
-          <p>LocalPrice transforms USD, EUR, JPY, KRW, and AED prices into seller-safe Indian rupee pricing through a secure, explainable API.</p>
-          <div class="actions"><a class="button" href="/signup">Apply for API Access</a><a class="button secondary" href="/docs/">View docs</a></div>
-          <div class="conversion-copy__proof"><b>$49/month</b><span>→</span><b>₹1,499/month</b><span>·</span><span>illustrative · the same verified quote at checkout</span></div>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <a class="brand" href="/" aria-label="LocalPrice home"><span>₹</span>LocalPrice</a>
+    <nav class="nav__links" aria-label="Primary">
+      <a href="#simulator">See it work</a>
+      <a href="#why">Why India</a>
+      <a href="#how">How it works</a>
+      <a href="/docs/">For developers</a>
+      <a href="/app">Dashboard</a>
+    </nav>
+    <a class="btn btn--small" href="/signup">Get early access</a>
+  </header>
+  <div class="toran" aria-hidden="true"></div>
+
+  <main id="main">
+    <!-- ================= HERO ================= -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero__copy">
+        <p class="kicker"><span lang="hi" class="deva">नमस्ते</span> For global sellers entering India</p>
+        <h1 id="hero-title">India is ready to buy. <em>Is your price?</em></h1>
+        <p class="hero__lead">Your $49 plan shows up in India as <s>₹4,150</s>, priced like enterprise software. LocalPrice turns it into <strong>₹1,499</strong>: a price Indian buyers recognise, that never drops below your costs, and that can't be changed before checkout.</p>
+        <div class="hero__actions">
+          <a class="btn" href="/signup">Get early access <span aria-hidden="true">→</span></a>
+          <a class="btn btn--ghost" href="#simulator">Watch it price</a>
         </div>
-        <div class="conversion-scene" aria-label="USD, EUR, JPY, KRW, and AED coins converging into Indian rupees">
-          <div class="conversion-scene__core">
-            <div class="currency-trail" data-currency-trail></div><div class="currency-trail" data-currency-trail></div><div class="currency-trail" data-currency-trail></div><div class="currency-trail" data-currency-trail></div><div class="currency-trail" data-currency-trail></div>
-            <div class="currency-token" data-currency-coin data-code="USD"><div class="coin-shell"><strong class="coin-shell__symbol">$</strong><span class="coin-shell__code">USD</span></div></div>
-            <div class="currency-token" data-currency-coin data-code="EUR"><div class="coin-shell" style="animation-delay:-.8s"><strong class="coin-shell__symbol">€</strong><span class="coin-shell__code">EUR</span></div></div>
-            <div class="currency-token" data-currency-coin data-code="JPY"><div class="coin-shell" style="animation-delay:-1.6s"><strong class="coin-shell__symbol">¥</strong><span class="coin-shell__code">JPY</span></div></div>
-            <div class="currency-token" data-currency-coin data-code="KRW"><div class="coin-shell" style="animation-delay:-2.4s"><strong class="coin-shell__symbol">₩</strong><span class="coin-shell__code">KRW</span></div></div>
-            <div class="currency-token" data-currency-coin data-code="AED"><div class="coin-shell" style="animation-delay:-3.2s"><strong class="coin-shell__symbol" style="font-size:24px">د.إ</strong><span class="coin-shell__code">AED</span></div></div>
-            <div class="inr-token" data-inr-coin><div class="inr-token__halo"></div><div class="inr-token__ring"></div><div class="inr-token__coin"><strong class="inr-token__symbol">₹</strong></div></div>
+        <ul class="hero__proof" aria-label="What's included">
+          <li><b>1,000</b> free prices every month</li>
+          <li><b>Works with</b> your current checkout</li>
+          <li><b>We never</b> touch your money</li>
+        </ul>
+      </div>
+
+      <!-- ===== Narrated price-journey simulator ===== -->
+      <div class="journey" id="simulator" aria-labelledby="journey-title">
+        <div class="journey__rangoli" aria-hidden="true"></div>
+        <div class="journey__card">
+          <header class="journey__head">
+            <div>
+              <h2 id="journey-title">Watch a price travel to India</h2>
+              <p data-headline>A $49/month AI tool, step by step</p>
+            </div>
+            <span class="pill is-done" data-status><i></i>Ready</span>
+          </header>
+
+          <div class="ticker" aria-hidden="true">
+            <span class="ticker__label" data-ticker-label>Your price today</span>
+            <strong class="ticker__value" data-ticker>$49.00</strong>
+            <div class="ticker__bar"><i data-progress></i></div>
           </div>
-          <div class="conversion-scene__label"><i></i><span data-conversion-status>Five global currencies</span></div>
+
+          <ol class="stages" data-stages aria-label="Pricing steps">
+            <li data-stage="source"><span class="stages__dot"></span><span class="stages__name">Your price today</span><b data-v></b></li>
+            <li data-stage="fx"><span class="stages__dot"></span><span class="stages__name">Straight currency conversion</span><b data-v></b></li>
+            <li data-stage="ppp"><span class="stages__dot"></span><span class="stages__name">Adjusted for Indian buyers</span><b data-v></b></li>
+            <li data-stage="category"><span class="stages__dot"></span><span class="stages__name">Adjusted for your product</span><b data-v></b></li>
+            <li data-stage="floor"><span class="stages__dot"></span><span class="stages__name">Your profit protected</span><b data-v></b></li>
+            <li data-stage="round"><span class="stages__dot"></span><span class="stages__name">Familiar Indian price</span><b data-v></b></li>
+            <li data-stage="lock"><span class="stages__dot"></span><span class="stages__name">Locked for checkout</span><b data-v></b></li>
+          </ol>
+
+          <div class="log" role="log" aria-live="polite" aria-label="What LocalPrice is doing" data-log></div>
+
+          <div class="outcome" data-outcome>
+            <div><span>Straight conversion</span><strong data-raw>—</strong></div>
+            <div class="outcome__lp"><span>With LocalPrice</span><strong data-local>—</strong></div>
+            <div><span>Your profit</span><strong data-margin>—</strong></div>
+          </div>
+
+          <form class="controls" data-controls novalidate aria-label="Try your own price">
+            <p class="controls__title"><span data-turn>Your turn: try your own product and watch it re-price.</span> <button type="button" class="link-btn" data-replay>↻ Replay</button></p>
+            <div class="controls__grid">
+              <label class="ctl"><span>Your currency</span>
+                <select name="currency">
+                  <option value="USD">US dollar $</option><option value="EUR">Euro €</option><option value="JPY">Japanese yen ¥</option><option value="KRW">Korean won ₩</option><option value="AED">UAE dirham</option>
+                </select>
+              </label>
+              <label class="ctl"><span>Your price / month</span><input name="amount" type="number" inputmode="decimal" min="0.01" step="any" value="49" /></label>
+              <label class="ctl"><span>What you sell</span>
+                <select name="productType">
+                  <option value="saas">Software subscription</option><option value="ai_tool" selected>AI tool</option><option value="developer_tool">Tool for developers</option><option value="online_course">Online course</option>
+                </select>
+              </label>
+              <label class="ctl ctl--wide"><span>What each customer costs you: <b data-cost-label>$14</b> <em>(e.g. AI or hosting costs)</em></span><input name="cost" type="range" min="0" max="49" step="1" value="14" /></label>
+              <label class="ctl"><span>Profit you need</span>
+                <select name="margin"><option value="0">0%</option><option value="20" selected>20%</option><option value="40">40%</option><option value="60">60%</option></select>
+              </label>
+            </div>
+          </form>
         </div>
-        <div class="conversion-progress"><i data-conversion-progress></i><span>Scroll to localize</span></div>
+        <p class="journey__note">Uses example exchange rates. Real prices use today's rate.</p>
       </div>
     </section>
-    <section class="logos"><span>Built for</span><b>SaaS</b><b>AI tools</b><b>Developer tools</b><b>Courses</b><b>Creator products</b></section>
-    <section id="how" class="section"><div class="section-heading"><span>How it works</span><h2>Localized pricing without surrendering control.</h2><p>A deterministic recommendation engine combines market context with your commercial guardrails.</p></div><div class="steps"><article><b>01</b><h3>Send the global price</h3><p>Your backend sends amount, currency, market, product type, and optional seller constraints.</p></article><article><b>02</b><h3>Receive an INR quote</h3><p>LocalPrice applies live FX, India affordability, category factors, constraints, and familiar local price points.</p></article><article><b>03</b><h3>Verify at checkout</h3><p>Your backend verifies the stored quote ID and sends that exact amount to your payment provider.</p></article></div></section>
-    <section class="trust"><div><span>Secure quote flow</span><h2>The browser displays the price.<br>The backend verifies it.</h2><p>A public quote ID can travel through the browser. Your secret API key and trusted checkout amount stay server-side.</p><a href="/docs/#verify-checkout" class="text-link">See the checkout guide →</a></div><div class="code"><div><i></i><i></i><i></i></div><pre><span>// Create and display</span>
-const quote = await localprice.quotes.create({
-  amount: 49, currency: "USD",
-  targetMarket: "IN", productType: "saas"
-});
 
-<span>// Verify server-side before payment</span>
-const verified = await localprice.quotes.verify(quote.id);
-payment.create({
-  amount: verified.checkout.amount,
-  currency: verified.checkout.currency
-});</pre></div></section>
-    <section id="developers" class="section developer"><div class="section-heading"><span>Developer-first</span><h2>One API call to localize. One to verify.</h2></div><div class="developer-grid"><article><h3>REST API + Node.js SDK</h3><p>Typed integration, idempotency, request IDs, controlled errors, and production retry behavior.</p></article><article><h3>Seller-safe constraints</h3><p>Protect discount, revenue retention, localized floors/ceilings, seller cost, and gross margin.</p></article><article><h3>Explainable results</h3><p>Inspect FX, factors, applied constraints, range, rounding, model version, and quote lifecycle.</p></article><article><h3>Built for operations</h3><p>TEST/LIVE isolation, dashboard usage, rate limits, explicit monthly quotas, feedback, and secure key rotation.</p></article></div><div class="currencies">Source currencies <b>USD</b><b>EUR</b><b>JPY</b><b>KRW</b><b>AED</b><i>→</i> Target <b>INR</b></div></section>
-    <section id="pricing" class="section pricing"><div class="section-heading"><span>Early Access</span><h2>Build with us. Help validate better pricing.</h2><p>Early access is currently available to selected early users while we are validating the pricing engine.</p></div><div class="plans"><article><h3>Request access</h3><p>Create your workspace. It starts PENDING until a LocalPrice operator approves it.</p></article><article class="featured"><h3>Integrate safely</h3><p>After approval, create a project and generate a server-side TEST key. Explicit monthly quotas and short-term rate limits keep access controlled.</p><a href="/signup" class="button">Get Early Access</a></article><article><h3>Make it useful</h3><p>Try localized and FX quotes, verify prices on your backend, monitor usage, and share feedback.</p><a href="/docs/" class="button secondary">Read the docs</a></article></div><p class="fine">Free quota: 1,000 successful create or verify operations per UTC calendar month at both organization and project scope. TEST and LIVE share quota. Access is subject to approval.</p></section>
-    <section class="cta"><span>Ready to price for India?</span><h2>Give Indian customers a local price your checkout can trust.</h2><div class="actions"><a class="button light" href="/signup">Apply for API Access</a><a class="button outline" href="/docs/">Explore documentation</a></div></section>
+    <!-- ================= WHY ================= -->
+    <section class="section" id="why" aria-labelledby="why-title">
+      <header class="head">
+        <p class="eyebrow">Why India pricing breaks</p>
+        <h2 id="why-title">Same product. Three ways to price it. <em>Only one works.</em></h2>
+        <p>Indian buyers want your product. What stops them is a price that was never meant for them, or a discount that was never meant to stay in India.</p>
+      </header>
+
+      <div class="tags">
+        <article class="tag tag--bad">
+          <span class="tag__hole" aria-hidden="true"></span>
+          <p class="tag__method">Straight currency conversion</p>
+          <p class="tag__price">₹4,150</p>
+          <h3>Sticker shock</h3>
+          <p>$49 at today's exchange rate. The maths is right, but the price is wrong for the market. Buyers see it at checkout and close the tab.</p>
+        </article>
+        <article class="tag tag--bad">
+          <span class="tag__hole" aria-hidden="true"></span>
+          <p class="tag__method">An “INDIA70” discount code</p>
+          <p class="tag__price">$14.70<small> for anyone</small></p>
+          <h3>The leak</h3>
+          <p>Within weeks it's shared online and used by buyers all over the world. If each customer costs you $14 to serve, every one of those sales barely breaks even.</p>
+        </article>
+        <article class="tag tag--good">
+          <span class="tag__hole" aria-hidden="true"></span>
+          <p class="tag__method">LocalPrice</p>
+          <p class="tag__price">₹1,499<small>/mo</small></p>
+          <h3>Fair and protected</h3>
+          <p>A familiar Indian price, worked out for each sale, never below your costs, and locked so it can't be changed at checkout. No code to leak.</p>
+        </article>
+      </div>
+
+      <div class="ladder" role="region" aria-labelledby="ladder-title" tabindex="0">
+        <h3 id="ladder-title">What your prices become in India</h3>
+        <table>
+          <thead><tr><th scope="col">Your product</th><th scope="col">Your price</th><th scope="col">Straight conversion</th><th scope="col">With LocalPrice</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Online course</th><td>$19</td><td>₹1,609</td><td><b>₹499</b></td></tr>
+            <tr><th scope="row">Software, starter plan</th><td>$29/mo</td><td>₹2,456</td><td><b>₹899</b></td></tr>
+            <tr><th scope="row">AI writing tool</th><td>$49/mo</td><td>₹4,150</td><td><b>₹1,499</b></td></tr>
+            <tr><th scope="row">Tool for developers</th><td>$99/mo</td><td>₹8,385</td><td><b>₹3,199</b></td></tr>
+            <tr><th scope="row">European software, team plan</th><td>€99/mo</td><td>₹9,088</td><td><b>₹3,199</b></td></tr>
+            <tr><th scope="row">Korean tool for developers</th><td>₩65,000/mo</td><td>₹3,933</td><td><b>₹1,499</b></td></tr>
+          </tbody>
+        </table>
+        <p class="ladder__fine">Example exchange rates, before any limits of your own. Your costs and minimum prices can move any of these.</p>
+      </div>
+    </section>
+
+    <!-- ================= HOW ================= -->
+    <section class="section" id="how" aria-labelledby="how-title">
+      <header class="head">
+        <p class="eyebrow">How it works</p>
+        <h2 id="how-title">Plugs into the checkout <em>you already have.</em></h2>
+        <p>No new payment provider and nothing to migrate. Your developer connects LocalPrice once. After that, you run your Indian pricing from a simple dashboard.</p>
+      </header>
+
+      <ol class="how">
+        <li class="how__step">
+          <span class="how__n">1</span>
+          <h3>Set your rules</h3>
+          <p>In the dashboard, choose the biggest discount you'll give and the lowest and highest rupee price you'll accept. No code needed. Your developer can also add your cost per customer, so your profit is always covered.</p>
+          <div class="mock mock--rules" aria-hidden="true">
+            <span>Biggest discount <b>65%</b></span>
+            <span>Lowest Indian price <b>₹999</b></span>
+            <span>Highest Indian price <b>₹2,999</b></span>
+          </div>
+        </li>
+        <li class="how__step">
+          <span class="how__n">2</span>
+          <h3>Indian buyers see a fair price</h3>
+          <p>Visitors from India see a rupee price on your pricing page, automatically, every time.</p>
+          <div class="mock mock--pricing" aria-hidden="true">
+            <span class="mock__plan">Pro plan · India</span>
+            <span class="mock__price">₹1,499<small>/month</small></span>
+            <span class="mock__btn">Pay with UPI</span>
+          </div>
+        </li>
+        <li class="how__step">
+          <span class="how__n">3</span>
+          <h3>You get paid as usual</h3>
+          <p>The buyer pays through your current payment provider, exactly the price they were shown. Nobody can change it along the way.</p>
+          <div class="mock mock--paid" aria-hidden="true">
+            <span class="mock__tick">✓</span>
+            <span><b>₹1,499 received</b><small>through your payment provider</small></span>
+          </div>
+        </li>
+      </ol>
+
+      <div class="fits">
+        <header class="fits__head">
+          <h3>Works with what you already use</h3>
+          <p>LocalPrice only works out the price. Everything else stays exactly as it is today.</p>
+        </header>
+        <div class="fits__grid">
+          <article>
+            <p class="fits__label">Your payment provider</p>
+            <div class="chips"><span>Stripe</span><span>Razorpay</span><span>PayPal</span><span class="chips__more">+ any other</span></div>
+            <p>Keep the provider you have. LocalPrice hands over the final price and they charge it as normal.</p>
+          </article>
+          <article>
+            <p class="fits__label">Your website or app</p>
+            <div class="chips"><span>Any website</span><span>Any app</span><span>Any language</span></div>
+            <p>Connects to whatever your product is built with, with a ready-made library for Node.js teams.</p>
+          </article>
+          <article>
+            <p class="fits__label">Your team</p>
+            <div class="chips"><span>Dashboard</span><span>Test mode</span><span>AI-assistant ready</span></div>
+            <p>Change price limits and preview prices without code. Test everything safely before going live. Our guides are written so AI coding assistants can follow them too.</p>
+          </article>
+        </div>
+        <a class="fits__dev" href="/docs/#quickstart">For developers: the quickstart, code examples and API reference are in the docs <span aria-hidden="true">→</span></a>
+      </div>
+    </section>
+
+    <!-- ================= GUARDRAILS ================= -->
+    <section class="section" id="guardrails" aria-labelledby="guard-title">
+      <header class="head">
+        <p class="eyebrow">Your profit, protected</p>
+        <h2 id="guard-title">Cheaper for India. <em>Never cheaper than your costs.</em></h2>
+      </header>
+      <div class="rules">
+        <article>
+          <span class="rules__n">i.</span>
+          <h3>You set the limits</h3>
+          <p>Set the lowest price you'll accept, the biggest discount you're happy to give and what each customer costs you. It never goes past them. If there's no safe price, it won't offer one.</p>
+        </article>
+        <article>
+          <span class="rules__n">ii.</span>
+          <h3>See why every price is what it is</h3>
+          <p>Every price comes with a clear breakdown: the exchange rate used, how it was adjusted for India, and which of your limits came into play.</p>
+        </article>
+        <article>
+          <span class="rules__n">iii.</span>
+          <h3>Prices that look Indian</h3>
+          <p>Prices end the way Indian shoppers expect, not ₹1,452.61.</p>
+          <div class="points" aria-label="Example price points"><span>₹199</span><span>₹499</span><span>₹999</span><span class="on">₹1,499</span><span>₹2,999</span></div>
+        </article>
+        <article>
+          <span class="rules__n">iv.</span>
+          <h3>Safe to try, ready for real sales</h3>
+          <p>A separate test mode lets you try everything without real customers. When you go live, prices are locked so what buyers see is exactly what they pay.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================= START ================= -->
+    <section class="section" id="start" aria-labelledby="start-title">
+      <header class="head">
+        <p class="eyebrow">Early access</p>
+        <h2 id="start-title">From sign-up to rupees <em>in three steps.</em></h2>
+      </header>
+      <ol class="steps">
+        <li><span>1</span><h3>Request access</h3><p>Tell us what you sell. We review requests within 24 hours. Every account gets 1,000 free prices a month.</p></li>
+        <li><span>2</span><h3>Try it risk-free</h3><p>In test mode, set your limits and preview every Indian price in the dashboard before a single buyer sees it.</p></li>
+        <li><span>3</span><h3>Start selling</h3><p>Switch to live mode. Indian buyers see fair prices and pay through the provider you already use.</p></li>
+      </ol>
+    </section>
+
+    <!-- ================= FAQ ================= -->
+    <section class="section faq" aria-labelledby="faq-title">
+      <header class="head"><p class="eyebrow">Questions sellers ask</p><h2 id="faq-title">The short answers.</h2></header>
+      <div class="faq__list">
+        <details><summary>Do I need a developer?</summary><p>Only once. A developer connects LocalPrice to your pricing page and checkout by following our step-by-step guide. After that, you can adjust your price limits and preview prices in the dashboard, with no code.</p></details>
+        <details><summary>Does LocalPrice take payments?</summary><p>No. LocalPrice works out the price. Your existing payment provider, whether that's Stripe, Razorpay, PayPal or another, still collects the money. We never hold your funds.</p></details>
+        <details><summary>Who gets the Indian price?</summary><p>You decide, for example buyers with an Indian billing address or payment method. LocalPrice works out the price and makes sure it can't be changed on the way to checkout.</p></details>
+        <details><summary>What if my costs are too high for a lower price?</summary><p>LocalPrice will never offer a price that loses you money. If there's no price that covers your costs, it tells you instead of guessing.</p></details>
+        <details><summary>Which currencies and products are supported?</summary><p>Prices in US dollars, euros, Japanese yen, Korean won and UAE dirhams, turned into Indian rupees. It works for software subscriptions, AI tools, tools for developers, online courses, creator tools and games.</p></details>
+      </div>
+    </section>
+
+    <!-- ================= CTA ================= -->
+    <section class="cta" aria-labelledby="cta-title">
+      <div class="cta__inner">
+        <p class="cta__deva" lang="hi">स्वागत है</p>
+        <h2 id="cta-title">India is open for business. <em>Price for it.</em></h2>
+        <p>Start in test mode today. Your first 1,000 prices every month are free.</p>
+        <div class="hero__actions">
+          <a class="btn btn--saffron" href="/signup">Get early access <span aria-hidden="true">→</span></a>
+          <a class="btn btn--line" href="/docs/">Send the docs to your developer</a>
+        </div>
+      </div>
+    </section>
   </main>
-  <footer><a class="brand" href="#"><span>L</span>LocalPrice</a><p>Regional pricing infrastructure for companies selling to India.</p><div><a href="/docs/">Documentation</a><a href="mailto:support@localprice.example">Support</a></div><small>LocalPrice provides pricing recommendations and quote verification. It does not process payments or guarantee conversion outcomes.</small></footer>
-  <script type="module">import { initCurrencyConvergence } from './components/currency-convergence.js'; import { initSiteMotion } from './components/site-motion.js'; initCurrencyConvergence(); initSiteMotion();</script>
+
+  <footer class="footer">
+    <div class="footer__row">
+      <a class="brand" href="/"><span>₹</span>LocalPrice</a>
+      <p>Fair Indian pricing for global digital products.</p>
+      <nav aria-label="Footer">
+        <a href="/docs/">Developer docs</a>
+        <a href="/docs/llms.txt">llms.txt</a>
+        <a href="/app">Dashboard</a>
+        <a href="mailto:support@localprice.example">Support</a>
+      </nav>
+    </div>
+    <small>LocalPrice works out prices and protects them up to checkout. It does not process payments or guarantee sales results.</small>
+  </footer>
+
+  <script src="landing.js?v=3" type="module"></script>
 </body>
 </html>

@@ -13,6 +13,7 @@ import { FeedbackPage } from './pages/FeedbackPage';
 import { OwnerConsolePage } from './pages/OwnerConsolePage';
 import { OwnerLoginPage } from './pages/OwnerLoginPage';
 import { PlaygroundPage } from './pages/PlaygroundPage';
+import { PricingPage } from './pages/PricingPage';
 
 export function App() {
   const { user, loading, isPlatformAdmin } = useAuth();
@@ -28,6 +29,7 @@ export function App() {
       <Route path="playground" element={<PlaygroundPage />} />
       <Route path="projects" element={<ProjectsPage />} />
       <Route path="api-keys" element={<ApiKeysPage />} />
+      <Route path="pricing" element={<PricingPage />} />
       <Route path="pricing-rules" element={<PricingRulesPage />} />
       <Route path="quotes" element={<QuotesPage />} />
       <Route path="usage" element={<UsagePage />} />

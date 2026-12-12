@@ -32,7 +32,7 @@ export function OwnerLoginPage() {
 
   return <div className="owner-login">
     <form className="auth-form dark-card" onSubmit={(event) => void submit(event)}>
-      <span className="brand light"><span className="brand-mark">L</span>LocalPrice<span className="owner-tag">Owner</span></span>
+      <span className="brand light"><span className="brand-mark">₹</span>LocalPrice<span className="owner-tag">Owner</span></span>
       <h2>Owner console</h2>
       <p>Approve customers, set limits and read feedback. Only allowlisted owner accounts can sign in.</p>
       {user && !isPlatformAdmin && <Notice tone="warn">A customer account is signed in on this browser. Sign it out to continue.</Notice>}

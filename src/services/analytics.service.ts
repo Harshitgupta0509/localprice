@@ -15,7 +15,7 @@ export const summarizeLatency = (rows: { operation: string; count: number; laten
 };
 export const summarizeActivity = (rows: Activity[], now = new Date()) => {
   const mode: Record<string, number> = { LOCALIZED: 0, FX: 0 };
-  const currencies: Record<string, number> = { USD: 0, EUR: 0, JPY: 0, KRW: 0, AED: 0 };
+  const currencies: Record<string, number> = { USD: 0, EUR: 0, GBP: 0, CAD: 0, AUD: 0, SGD: 0, JPY: 0, KRW: 0, AED: 0 };
   const categories: Record<string, number> = {};
   const projects = new Map<string, { requests: number; creates: number; verifies: number; days: Set<string>; last: string }>();
   const organizations = new Map<string, Set<string>>();

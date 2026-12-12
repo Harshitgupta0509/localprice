@@ -14,6 +14,7 @@ import { AppError } from './utils/app-error.js';
 import { dashboardRouter } from './routes/dashboard.routes.js';
 import { docsRouter } from './routes/docs.routes.js';
 import { requestMetrics } from './middleware/request-metrics.js';
+import { internalRouter } from './routes/internal.routes.js';
 
 export const createApp = () => {
   const app = express();
@@ -72,6 +73,7 @@ export const createApp = () => {
   if (apiDocsEnabled) app.use('/docs', docsRouter);
   app.use('/v1/prices', priceRouter);
   app.use('/v1/dashboard', dashboardRouter);
+  app.use('/v1/internal', internalRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

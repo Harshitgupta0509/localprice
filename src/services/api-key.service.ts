@@ -7,7 +7,9 @@ import { prisma } from '../lib/prisma.js';
 import type { AuthContext } from '../types/auth-context.js';
 import { AppError } from '../utils/app-error.js';
 
+import { ipAllowed } from '../domain/auth/ip-allowlist.js';
 import { assertApproved } from './early-access.service.js';
+import { assertLiveAllowed } from './live-access.service.js';
 
 const MAX_KEY_ID_ATTEMPTS = 3;
 
@@ -48,6 +50,7 @@ export const createApiKey = async (projectId: string, mode: ApiMode): Promise<Cr
   if (!project) throw new AppError(404, 'RESOURCE_NOT_FOUND', 'Project not found');
   assertApproved(project.organization.accessStatus);
   if (project.status !== 'ACTIVE' || project.disabledByAdmin) throw new AppError(403, 'PROJECT_ARCHIVED', 'Project is archived');
+  assertLiveAllowed(project.liveStatus, mode);
 
   for (let attempt = 0; attempt < MAX_KEY_ID_ATTEMPTS; attempt += 1) {
     const generated = await generateApiKey(mode);
@@ -58,6 +61,7 @@ export const createApiKey = async (projectId: string, mode: ApiMode): Promise<Cr
         const current = await tx.project.findUniqueOrThrow({ where: { id: projectId }, include: { organization: true } });
         assertApproved(current.organization.accessStatus);
         if (current.status !== 'ACTIVE' || current.disabledByAdmin) throw new AppError(403, 'PROJECT_ARCHIVED', 'Project is archived');
+        assertLiveAllowed(current.liveStatus, mode);
         return tx.apiKey.create({
         data: {
           projectId,
@@ -89,7 +93,8 @@ export const revokeApiKey = async (apiKeyId: string, revokedAt: Date = new Date(
   return toMetadata(revoked);
 };
 
-export const authenticateApiKey = async (rawKey: string): Promise<AuthContext> => {
+// clientIp is only checked when the key has an allow-list.
+export const authenticateApiKey = async (rawKey: string, clientIp?: string): Promise<AuthContext> => {
   const parsed = parseApiKey(rawKey);
   if (!parsed) throw new AppError(401, 'API_KEY_INVALID', 'API key is invalid');
 
@@ -111,6 +116,10 @@ export const authenticateApiKey = async (rawKey: string): Promise<AuthContext> =
   }
 
   assertApproved(record.project.organization?.accessStatus);
+  assertLiveAllowed(record.project.liveStatus, record.mode);
+  if (!ipAllowed(record.allowedIps ?? [], clientIp)) {
+    throw new AppError(403, 'API_KEY_IP_NOT_ALLOWED', 'This API key cannot be used from this IP address', { ip: clientIp ?? null });
+  }
   return {
     organizationId: record.project.organizationId,
     projectId: record.projectId,

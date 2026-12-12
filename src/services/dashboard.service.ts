@@ -3,10 +3,12 @@ import { Prisma, type Quote } from '@prisma/client';
 import type { CreateQuoteInput } from '../schemas/quote.schema.js';
 import { prepareQuote, toQuoteResponse } from './quote.service.js';
 import { prisma } from '../lib/prisma.js';
-import type { PricingRulesInput } from '../schemas/dashboard.schema.js';
+import type { ApiKeyRestrictionsInput, PricingRulesInput } from '../schemas/dashboard.schema.js';
+import { notifyManagers } from './notification.service.js';
 import { AppError } from '../utils/app-error.js';
 import { createApiKey, revokeApiKey } from './api-key.service.js';
 import { recordAuditEvent } from './audit.service.js';
+import { readPricingConfig, writePricingConfig } from './pricing-strategy.service.js';
 
 const jsonValue = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 
@@ -137,6 +139,8 @@ export const listApiKeys = async (projectId: string) => {
     prefix: key.keyPrefix,
     maskedKey: `${key.keyPrefix}_••••••••`,
     mode: key.mode,
+    label: key.label,
+    allowedIps: key.allowedIps,
     status: key.status,
     createdAt: key.createdAt.toISOString(),
     lastUsedAt: key.lastUsedAt?.toISOString() ?? null,
@@ -152,7 +156,45 @@ export const createDashboardApiKey = async (
 ) => {
   const key = await createApiKey(projectId, mode);
   await recordAuditEvent({ actorUserId, organizationId, action: 'API_KEY_CREATED', resourceType: 'API_KEY', resourceId: key.id, metadata: { mode } });
+  await announceKey(organizationId, projectId, actorUserId, key.prefix, mode, 'created');
   return key;
+};
+
+// A new key is a security event, so every owner and admin hears about it.
+const announceKey = async (organizationId: string, projectId: string, actorUserId: string, prefix: string, mode: 'TEST' | 'LIVE', verb: 'created' | 'rotated') => {
+  const [actor, project] = await Promise.all([
+    prisma.user.findUnique({ where: { id: actorUserId }, select: { name: true, email: true } }),
+    prisma.project.findUnique({ where: { id: projectId }, select: { name: true } }),
+  ]);
+  await notifyManagers(organizationId, {
+    subject: `A ${mode} API key was ${verb} for ${project?.name ?? 'a project'}`,
+    lines: [
+      `${actor ? `${actor.name} (${actor.email})` : 'Someone in your workspace'} ${verb === 'created' ? 'created' : 'rotated'} the ${mode} key ${prefix}_… for ${project?.name ?? 'your project'}.`,
+      '', 'If this was not expected, revoke the key on the API keys page now.',
+    ],
+    link: '/app/api-keys',
+  });
+};
+
+export const updateApiKeyRestrictions = async (organizationId: string, projectId: string, apiKeyId: string, input: ApiKeyRestrictionsInput, actorUserId: string) => {
+  const existing = await assertKeyProject(apiKeyId, projectId);
+  if (existing.status !== 'ACTIVE') throw new AppError(409, 'API_KEY_REVOKED', 'Revoked keys cannot be changed');
+  const allowedIps = input.allowedIps === undefined ? undefined : [...new Set(input.allowedIps)];
+  const key = await prisma.apiKey.update({
+    where: { id: apiKeyId },
+    data: { ...(input.label !== undefined ? { label: input.label || null } : {}), ...(allowedIps ? { allowedIps } : {}) },
+  });
+  await recordAuditEvent({
+    actorUserId, organizationId, action: 'API_KEY_RESTRICTIONS_UPDATED', resourceType: 'API_KEY', resourceId: apiKeyId,
+    metadata: { label: key.label, allowedIps: key.allowedIps },
+  });
+  return { id: key.id, label: key.label, allowedIps: key.allowedIps };
+};
+
+export const updateProjectSecurity = async (organizationId: string, projectId: string, requireBuyerCountry: boolean, actorUserId: string) => {
+  const project = await prisma.project.update({ where: { id: projectId }, data: { requireBuyerCountry }, select: { id: true, requireBuyerCountry: true } });
+  await recordAuditEvent({ actorUserId, organizationId, action: 'PROJECT_SECURITY_UPDATED', resourceType: 'PROJECT', resourceId: projectId, metadata: { requireBuyerCountry } });
+  return project;
 };
 
 const assertKeyProject = async (apiKeyId: string, projectId: string) => {
@@ -176,19 +218,27 @@ export const rotateDashboardApiKey = async (organizationId: string, projectId: s
     actorUserId, organizationId, action: 'API_KEY_ROTATED', resourceType: 'API_KEY', resourceId: apiKeyId,
     metadata: { replacementApiKeyId: replacement.id, mode: replacement.mode },
   });
+  if (existing.allowedIps.length || existing.label) {
+    await prisma.apiKey.update({ where: { id: replacement.id }, data: { allowedIps: existing.allowedIps, label: existing.label } });
+  }
+  await announceKey(organizationId, projectId, actorUserId, replacement.prefix, replacement.mode, 'rotated');
   return replacement;
 };
 
 export const getPricingRules = async (projectId: string) => {
   const project = await prisma.project.findUnique({ where: { id: projectId }, select: { pricingConfig: true } });
   if (!project) throw new AppError(404, 'RESOURCE_NOT_FOUND', 'Project not found');
-  return project.pricingConfig ?? {};
+  return readPricingConfig(project.pricingConfig).legacy;
 };
 
 export const updatePricingRules = async (organizationId: string, projectId: string, rules: PricingRulesInput, actorUserId: string) => {
-  const project = await prisma.project.update({ where: { id: projectId }, data: { pricingConfig: jsonValue(rules) } });
+  // Replaces only the v1 rules; a saved v2 strategy, its history and published prices are kept.
+  const current = await prisma.project.findUnique({ where: { id: projectId }, select: { pricingConfig: true } });
+  if (!current) throw new AppError(404, 'RESOURCE_NOT_FOUND', 'Project not found');
+  const document = { ...readPricingConfig(current.pricingConfig), legacy: jsonValue(rules) as Record<string, unknown> };
+  await prisma.project.update({ where: { id: projectId }, data: { pricingConfig: writePricingConfig(document) } });
   await recordAuditEvent({ actorUserId, organizationId, action: 'PRICING_RULES_UPDATED', resourceType: 'PROJECT', resourceId: projectId });
-  return project.pricingConfig;
+  return document.legacy;
 };
 
 export const listQuotes = async (organizationId: string, query: {

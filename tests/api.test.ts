@@ -14,6 +14,7 @@ const { getRateMock, consumeRateLimitMock } = vi.hoisted(() => ({
 const quotes = new Map<string, Quote>();
 const apiKeys = new Map<string, Record<string, any>>();
 let failLastUsedUpdate = false;
+const projectSettings = { requireBuyerCountry: false };
 
 const ORGANIZATION_A = '10000000-0000-4000-8000-000000000001';
 const ORGANIZATION_B = '10000000-0000-4000-8000-000000000002';
@@ -38,7 +39,7 @@ vi.mock('../src/services/business-operation.service.js', async () => {
   const quotes = await import('../src/services/quote.service.js');
   return { businessOperations: {
     create: async (input: any, auth: any) => ({ quote: await quotes.createQuote(input, auth), replayed: false }),
-    verify: quotes.verifyQuote,
+    verify: (quoteId: string, auth: any, paymentCountry?: string) => quotes.verifyQuote(quoteId, auth, new Date(), undefined, paymentCountry),
   } };
 });
 vi.mock('../src/middleware/request-metrics.js', () => ({ requestMetrics: (_req: any, _res: any, next: any) => next() }));
@@ -95,7 +96,7 @@ vi.mock('../src/lib/prisma.js', () => ({
       }),
     },
     project: {
-      findFirst: vi.fn(async ({ where }: { where: { id: string } }) => ({ id: where.id, pricingConfig: null })),
+      findFirst: vi.fn(async ({ where }: { where: { id: string } }) => ({ id: where.id, pricingConfig: null, ...projectSettings })),
     },
     apiUsageDaily: {
       upsert: vi.fn(async () => ({})),
@@ -130,7 +131,8 @@ const apiKeyRecord = (
   lastUsedAt: null,
   createdAt: new Date('2026-08-30T00:00:00.000Z'),
   revokedAt: status === 'REVOKED' ? new Date('2026-08-30T01:00:00.000Z') : null,
-  project: { organizationId, status: 'ACTIVE', organization: { accessStatus: 'APPROVED' } },
+  project: { organizationId, status: 'ACTIVE', liveStatus: 'APPROVED', organization: { accessStatus: 'APPROVED' } },
+  allowedIps: [] as string[],
 });
 
 beforeAll(async () => {
@@ -146,6 +148,7 @@ beforeEach(() => {
   quotes.clear();
   apiKeys.clear();
   failLastUsedUpdate = false;
+  projectSettings.requireBuyerCountry = false;
   const records = [
     apiKeyRecord(testKeyA, '30000000-0000-4000-8000-000000000001', PROJECT_A, ORGANIZATION_A),
     apiKeyRecord(liveKeyA, '30000000-0000-4000-8000-000000000002', PROJECT_A, ORGANIZATION_A),
@@ -468,6 +471,8 @@ describe('LocalPrice API', () => {
       status: 'ACTIVE',
       pricingMode: 'localized',
       checkout: { amount: '1499.00', currency: 'INR' },
+      buyerCountry: null,
+      paymentCountry: null,
       expiresAt: created.body.data.expiresAt,
     });
   });
@@ -592,7 +597,7 @@ describe('LocalPrice API', () => {
   });
 
   it.each([
-    [{ ...validPayload, currency: 'GBP' }],
+    [{ ...validPayload, currency: 'CHF' }],
     [{ ...validPayload, amount: 0 }],
     [{ ...validPayload, amount: 1.00001 }],
     [{ ...validPayload, productType: 'ebook' }],
@@ -638,5 +643,63 @@ describe('LocalPrice API', () => {
     const response = path.endsWith('/verify') ? await authorizedPost(path) : await authorizedGet(path);
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('Phase 3 protection', () => {
+  it('refuses an India price for a buyer the seller places outside India', async () => {
+    const response = await authorizedPost('/v1/prices/quote').send({ ...validPayload, buyerCountry: 'us' });
+    expect(response.status).toBe(422);
+    expect(response.body.error).toMatchObject({ code: 'BUYER_OUTSIDE_MARKET', details: { buyerCountry: 'US', targetMarket: 'IN' } });
+  });
+
+  it('records the buyer country on the quote and returns it at checkout', async () => {
+    const created = await authorizedPost('/v1/prices/quote').send({ ...validPayload, buyerCountry: 'IN' });
+    expect(created.status).toBe(201);
+    expect(created.body.data.buyerCountry).toBe('IN');
+    const verified = await authorizedPost(`/v1/prices/quotes/${created.body.data.quoteId}/verify`).send({ paymentCountry: 'IN' });
+    expect(verified.body.data).toMatchObject({ valid: true, buyerCountry: 'IN', paymentCountry: 'IN' });
+  });
+
+  it('requires buyerCountry when the project asks for it', async () => {
+    projectSettings.requireBuyerCountry = true;
+    const response = await authorizedPost('/v1/prices/quote').send(validPayload);
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('BUYER_COUNTRY_REQUIRED');
+  });
+
+  it('will not confirm an India price for a foreign payment method', async () => {
+    const created = await authorizedPost('/v1/prices/quote').send(validPayload);
+    const response = await authorizedPost(`/v1/prices/quotes/${created.body.data.quoteId}/verify`).send({ paymentCountry: 'GB' });
+    expect(response.status).toBe(422);
+    expect(response.body.error).toMatchObject({ code: 'PAYMENT_COUNTRY_MISMATCH', details: { valid: false, paymentCountry: 'GB' } });
+  });
+
+  it('still verifies without a body', async () => {
+    const created = await authorizedPost('/v1/prices/quote').send(validPayload);
+    const response = await authorizedPost(`/v1/prices/quotes/${created.body.data.quoteId}/verify`);
+    expect(response.status).toBe(200);
+  });
+
+  it('blocks LIVE keys until the project is approved for LIVE', async () => {
+    apiKeys.get(liveKeyA.keyPrefix)!.project.liveStatus = 'REQUESTED';
+    const pending = await authorizedPost('/v1/prices/quote', liveKeyA.fullKey).send(validPayload);
+    expect(pending.status).toBe(403);
+    expect(pending.body.error.code).toBe('LIVE_ACCESS_REQUIRED');
+    apiKeys.get(liveKeyA.keyPrefix)!.project.liveStatus = 'SUSPENDED';
+    const suspended = await authorizedPost('/v1/prices/quote', liveKeyA.fullKey).send(validPayload);
+    expect(suspended.body.error.code).toBe('LIVE_ACCESS_SUSPENDED');
+    const test = await authorizedPost('/v1/prices/quote').send(validPayload);
+    expect(test.status).toBe(201);
+  });
+
+  it('only accepts a restricted key from its allowed addresses', async () => {
+    apiKeys.get(testKeyA.keyPrefix)!.allowedIps = ['198.51.100.0/24'];
+    const blocked = await authorizedPost('/v1/prices/quote').send(validPayload);
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.error.code).toBe('API_KEY_IP_NOT_ALLOWED');
+    apiKeys.get(testKeyA.keyPrefix)!.allowedIps = ['127.0.0.1', '::1'];
+    const allowed = await authorizedPost('/v1/prices/quote').send(validPayload);
+    expect(allowed.status).toBe(201);
   });
 });

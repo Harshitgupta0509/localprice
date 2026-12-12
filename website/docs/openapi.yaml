@@ -109,6 +109,12 @@ paths:
         The configured TTL applies only to the optional Redis response cache.
         Replays do not consume monthly quota. Use a new key for a new quote.
 
+        Send `planId` to quote a plan from the project's published India price
+        list: the quote is exactly the published price, at the locked rate.
+
+        If the project has rules saved in the dashboard, `sellerConstraints`
+        is rejected with `400 RULES_MANAGED_IN_DASHBOARD`.
+
         `localized` (the default) uses the LocalPrice regional pricing engine.
         `fx` uses
 
@@ -122,8 +128,15 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateQuoteRequest"
+              oneOf:
+                - $ref: "#/components/schemas/CreateQuoteRequest"
+                - $ref: "#/components/schemas/PlanQuoteRequest"
             examples:
+              plan:
+                summary: Quote a plan from the published India price list
+                value:
+                  planId: pro
+                  targetMarket: IN
               localized:
                 summary: India-localized SaaS recommendation
                 value:
@@ -182,8 +195,9 @@ paths:
         "413":
           $ref: "#/components/responses/RequestTooLarge"
         "422":
-          description: Seller bounds cannot be satisfied at INR precision, or the FX
-            result rounds below INR 0.01
+          description: Seller bounds cannot be satisfied at INR precision, the FX
+            result rounds below INR 0.01, or BUYER_OUTSIDE_MARKET (buyerCountry is
+            not the target market)
           content:
             application/json:
               schema:
@@ -198,6 +212,35 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /v1/prices/plans:
+    get:
+      tags:
+        - Quotes
+      summary: Get the published India price list
+      description: >
+        Returns the plans and India prices the seller published in the dashboard,
+        with the strategy version and the exchange rates locked at publish time.
+        Use it to render a pricing page. It does not consume monthly quota.
+        Returns `404 PRICE_LIST_NOT_PUBLISHED` until prices are published.
+      operationId: getPlanPrices
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: The published price list.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/PriceList"
+        "401":
+          $ref: "#/components/responses/AuthenticationError"
+        "404":
+          $ref: "#/components/responses/QuoteNotFound"
   /v1/prices/quotes/{quoteId}:
     parameters:
       - $ref: "#/components/parameters/QuoteId"
@@ -255,10 +298,23 @@ paths:
         currency
 
         are loaded from the stored quote. Any request-body amount is not trusted
-        or used.
+        or used. Optionally send paymentCountry (the card's issuing country, or IN
+        for UPI); a country other than the quote's market returns 422
+        PAYMENT_COUNTRY_MISMATCH and the India price must not be charged.
       operationId: verifyQuote
       parameters:
         - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                paymentCountry:
+                  type: string
+                  pattern: "^[A-Za-z]{2}$"
+                  example: IN
       responses:
         "200":
           description: Quote is currently valid for checkout
@@ -301,7 +357,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "422":
-          description: Stored quote failed checkout integrity validation
+          description: >
+            Stored quote failed checkout integrity validation, or
+            PAYMENT_COUNTRY_MISMATCH (the payment method is from another country)
           content:
             application/json:
               schema:
@@ -442,13 +500,109 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
     AccessRequired:
-      description: "403 EARLY_ACCESS_REQUIRED: organization is not approved, or
-        project is disabled."
+      description: "403 EARLY_ACCESS_REQUIRED (organization not approved),
+        PROJECT_ARCHIVED (project disabled), LIVE_ACCESS_REQUIRED or
+        LIVE_ACCESS_SUSPENDED (LIVE key on a project not approved for LIVE), or
+        API_KEY_IP_NOT_ALLOWED (key is limited to other server addresses)."
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
   schemas:
+    PlanQuoteRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - planId
+        - targetMarket
+      properties:
+        planId:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,47}$"
+          example: pro
+        targetMarket:
+          type: string
+          const: IN
+        buyerCountry:
+          type: string
+          pattern: "^[A-Za-z]{2}$"
+          description: >
+            Optional ISO 3166-1 alpha-2 country where you believe the buyer is (from IP or billing
+            address). A country other than targetMarket returns 422 BUYER_OUTSIDE_MARKET; show that
+            buyer your regular price. Projects can require it (400 BUYER_COUNTRY_REQUIRED).
+          example: IN
+    PriceList:
+      type: object
+      properties:
+        strategyVersion:
+          type: integer
+        strategyHash:
+          type: string
+        engineVersion:
+          type: string
+          example: v2
+        productType:
+          type: string
+        taxDisplay:
+          type: string
+          enum:
+            - inclusive
+            - exclusive
+          description: When inclusive, price.amount includes 18% GST and is what the buyer pays.
+        gstPercent:
+          type: string
+          example: "18"
+        rates:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              rate:
+                type: string
+              provider:
+                type: string
+              asOf:
+                type: [string, "null"]
+        plans:
+          type: array
+          items:
+            type: object
+            properties:
+              planId:
+                type: string
+              name:
+                type: string
+              interval:
+                type: string
+                enum:
+                  - month
+                  - year
+                  - one_time
+              source:
+                type: object
+                properties:
+                  amount:
+                    type: string
+                  currency:
+                    type: string
+              price:
+                type: object
+                properties:
+                  amount:
+                    type: string
+                    example: "999.00"
+                  net:
+                    type: string
+                  gst:
+                    type: string
+                  currency:
+                    type: string
+                    const: INR
+        publishedAt:
+          type: string
+          format: date-time
+        hash:
+          type: string
     CreateQuoteRequest:
       type: object
       additionalProperties: false
@@ -469,6 +623,10 @@ components:
           enum:
             - USD
             - EUR
+            - GBP
+            - CAD
+            - AUD
+            - SGD
             - JPY
             - KRW
             - AED
@@ -483,6 +641,14 @@ components:
           default: localized
           description: LocalPrice regional recommendation, or direct market-rate FX
             conversion.
+        buyerCountry:
+          type: string
+          pattern: "^[A-Za-z]{2}$"
+          description: >
+            Optional ISO 3166-1 alpha-2 country where you believe the buyer is (from IP or billing
+            address). A country other than targetMarket returns 422 BUYER_OUTSIDE_MARKET; show that
+            buyer your regular price. Projects can require it (400 BUYER_COUNTRY_REQUIRED).
+          example: IN
         productType:
           type: string
           enum:
@@ -526,6 +692,10 @@ components:
           enum:
             - USD
             - EUR
+            - GBP
+            - CAD
+            - AUD
+            - SGD
             - JPY
             - KRW
             - AED
@@ -582,6 +752,11 @@ components:
         targetMarket:
           type: string
           const: IN
+        buyerCountry:
+          type:
+            - string
+            - "null"
+          description: The buyer country sent when the quote was created, if any.
         productType:
           type:
             - string
@@ -674,6 +849,16 @@ components:
             currency:
               type: string
               const: INR
+        buyerCountry:
+          type:
+            - string
+            - "null"
+          description: Buyer country recorded on the quote, if one was sent.
+        paymentCountry:
+          type:
+            - string
+            - "null"
+          description: The paymentCountry you sent to verify, if any.
         expiresAt:
           type: string
           format: date-time

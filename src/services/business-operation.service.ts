@@ -7,11 +7,13 @@ import { ensureRedisConnected } from '../lib/redis.js';
 import { env } from '../config/env.js';
 import type { AuthContext } from '../types/auth-context.js';
 import type { CreateQuoteInput } from '../schemas/quote.schema.js';
+import type { PlanQuoteInput } from '../schemas/strategy.schema.js';
 import { AppError } from '../utils/app-error.js';
 import { fingerprintRequest } from '../utils/request-fingerprint.js';
 import { assertApproved, calendarMonthPeriod } from './early-access.service.js';
+import { assertLiveAllowed } from './live-access.service.js';
 import { crossedThresholds, sendQuotaNotices, type QuotaNotice } from './quota-notice.service.js';
-import { prepareQuote, persistQuote, toQuoteResponse, verifyQuote, type QuoteResponse } from './quote.service.js';
+import { prepareAnyQuote, persistQuote, toQuoteResponse, verifyQuote, type QuoteResponse } from './quote.service.js';
 
 const json = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value));
 type Db = Prisma.TransactionClient;
@@ -25,6 +27,7 @@ export const lockAccess = async (tx: Db, auth: AuthContext) => {
   if (!project) throw new AppError(404, 'RESOURCE_NOT_FOUND', 'Project not found');
   assertApproved(project.organization.accessStatus);
   if (project.status !== 'ACTIVE' || project.disabledByAdmin) throw new AppError(403, 'PROJECT_ARCHIVED', 'Project is archived');
+  assertLiveAllowed(project.liveStatus, auth.apiMode);
   const key = await tx.apiKey.findFirst({ where: { id: auth.apiKeyId, projectId: auth.projectId, mode: auth.apiMode, status: 'ACTIVE' } });
   if (!key) throw new AppError(401, 'API_KEY_REVOKED', 'API key is no longer active');
   return project;
@@ -75,7 +78,7 @@ export class BusinessOperations {
   constructor(private readonly db = prisma, private readonly cache: ResponseCache = cacheResponse,
     private readonly notifyQuota: NotifyQuota = sendQuotaNotices) {}
 
-  async create(input: CreateQuoteInput, auth: AuthContext, idempotencyKey?: string) {
+  async create(input: CreateQuoteInput | PlanQuoteInput, auth: AuthContext, idempotencyKey?: string) {
     const keyHash = idempotencyKey ? createHash('sha256').update(idempotencyKey).digest('hex') : undefined;
     const identity = keyHash ? { projectId: auth.projectId, apiMode: auth.apiMode, endpoint: 'QUOTE_CREATE', keyHash } : undefined;
     const fingerprint = fingerprintRequest(input);
@@ -83,7 +86,7 @@ export class BusinessOperations {
     // under locks below; uniqueness remains authoritative, never the Redis cache.
     const prior = identity ? await this.db.idempotencyRecord.findUnique({ where: { projectId_apiMode_endpoint_keyHash: identity } }) : null;
     if (prior && prior.fingerprint !== fingerprint) throw new AppError(409, 'IDEMPOTENCY_KEY_CONFLICT', 'Idempotency key was used with a different request');
-    const prepared = prior ? null : await prepareQuote(input, auth);
+    const prepared = prior ? null : await prepareAnyQuote(input, auth);
     const result = await this.db.$transaction(async tx => {
       const project = await lockAccess(tx, auth);
       const completed = identity ? await tx.idempotencyRecord.findUnique({ where: { projectId_apiMode_endpoint_keyHash: identity } }) : null;
@@ -108,11 +111,11 @@ export class BusinessOperations {
     return { quote: result.quote, replayed: result.replayed };
   }
 
-  async verify(quoteId: string, auth: AuthContext) {
+  async verify(quoteId: string, auth: AuthContext, paymentCountry?: string) {
     const { result, notices } = await this.db.$transaction(async tx => {
       const project = await lockAccess(tx, auth);
       const now = new Date();
-      const result = await verifyQuote(quoteId, auth, now, tx);
+      const result = await verifyQuote(quoteId, auth, now, tx, paymentCountry);
       const notices = await consumeQuota(tx, auth, project, now);
       const quote = await tx.quote.findFirstOrThrow({ where: { publicId: quoteId, projectId: auth.projectId, apiMode: auth.apiMode } });
       await tx.quote.updateMany({ where: { id: quote.id, firstVerifiedAt: null }, data: { firstVerifiedAt: now } });

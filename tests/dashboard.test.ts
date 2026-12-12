@@ -277,16 +277,17 @@ describe('Phase 6 dashboard', () => {
     expect([...state.apiKeys.values()]).toHaveLength(1);
   });
 
-  it('applies project defaults while request constraints take precedence', async () => {
+  it('applies project defaults, and dashboard rules cannot be overridden by a request', async () => {
     const organizationId = nextId(); const projectId = nextId();
     state.projects.set(projectId, { id: projectId, organizationId, status: 'ACTIVE', pricingConfig: { defaultProductType: 'saas', sellerConstraints: { minimumLocalizedPriceINR: 999, maximumLocalizedPriceINR: 2500 } } });
     const auth = { user: '', organizationId, projectId, apiKeyId: nextId(), apiMode: 'TEST' as const };
     const defaults = await applyProjectPricingDefaults({ amount: 49, currency: 'USD', targetMarket: 'IN' }, auth);
     expect(defaults.productType).toBe('saas');
     expect(defaults.sellerConstraints?.minimumLocalizedPriceINR).toBe(999);
-    const overridden = await applyProjectPricingDefaults({ amount: 49, currency: 'USD', targetMarket: 'IN', productType: 'ai_tool', sellerConstraints: { minimumLocalizedPriceINR: 1499 } }, auth);
-    expect(overridden.productType).toBe('ai_tool');
-    expect(overridden.sellerConstraints).toMatchObject({ minimumLocalizedPriceINR: 1499, maximumLocalizedPriceINR: 2500 });
+    const typed = await applyProjectPricingDefaults({ amount: 49, currency: 'USD', targetMarket: 'IN', productType: 'ai_tool' }, auth);
+    expect(typed.productType).toBe('ai_tool');
+    await expect(applyProjectPricingDefaults({ amount: 49, currency: 'USD', targetMarket: 'IN', sellerConstraints: { minimumLocalizedPriceINR: 1 } }, auth))
+      .rejects.toMatchObject({ code: 'RULES_MANAGED_IN_DASHBOARD' });
   });
 
 

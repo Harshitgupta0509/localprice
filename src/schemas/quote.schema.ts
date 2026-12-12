@@ -46,6 +46,9 @@ export const sellerConstraintsSchema = z.strictObject({
   }
 });
 
+// ISO 3166-1 alpha-2, e.g. IN. Where the seller believes the buyer is (IP or billing address).
+export const countryCodeSchema = z.string().regex(/^[A-Za-z]{2}$/, 'Use a two-letter country code such as IN').transform((value) => value.toUpperCase());
+
 export const createQuoteSchema = z.strictObject({
   amount: z.number().finite().positive().max(999_999_999_999)
     .refine((value) => new Decimal(value.toString()).decimalPlaces() <= 4, 'amount supports at most four decimal places'),
@@ -54,7 +57,13 @@ export const createQuoteSchema = z.strictObject({
   pricingMode: z.enum(SUPPORTED_PRICING_MODES).default('localized'),
   productType: z.enum(SUPPORTED_PRODUCT_TYPES).optional(),
   sellerConstraints: sellerConstraintsSchema.optional(),
+  buyerCountry: countryCodeSchema.optional(),
 });
+
+// Optional at checkout: the country of the payment method (card issuer, UPI = IN).
+// Other body fields are ignored: nothing a client sends can change the amount.
+export const verifyQuoteSchema = z.object({ paymentCountry: countryCodeSchema.optional() });
+export type VerifyQuoteInput = z.infer<typeof verifyQuoteSchema>;
 
 export const quoteIdParamsSchema = z.object({
   quoteId: z.string().regex(

@@ -56,13 +56,20 @@ Projects, quotes, usage, and idempotency records are isolated by project and TES
 Required: positive numeric `amount`; source `currency`; targetMarket `IN`. `pricingMode` is `localized` (default) or `fx`.
 Localized mode requires a supported `productType` unless project defaults provide it, and applies affordability, category, seller constraints, psychological rounding, and a range.
 FX mode needs no `productType`; it performs `roundHalfUp(amount × currentRate, 2)` only. It rejects `sellerConstraints` with `CONSTRAINT_NOT_SUPPORTED_FOR_FX_MODE`.
-Source currencies: USD, EUR, JPY, KRW, AED.
+Source currencies: USD, EUR, GBP, CAD, AUD, SGD, JPY, KRW, AED.
 Localized currency: INR.
 Product types: saas, ai_tool, developer_tool, online_course, creator_tool, gaming.
 Percent values use 0–100, not 0–1.
 Gross-margin constraints `sellerCostAmount`, `sellerCostCurrency`, and `minimumGrossMarginPercent` must be supplied together.
-Constraint precedence per field: request value > project default > global LocalPrice default.
+Rules saved in the dashboard are final: if a project has saved rules, a request with `sellerConstraints` returns `400 RULES_MANAGED_IN_DASHBOARD`.
+Plans: sellers save a pricing strategy (India discount, plans, floors, GST display) in the dashboard and publish an India price list with locked exchange rates.
+`GET /v1/prices/plans` returns the published list (no quota). `POST /v1/prices/quote` with `{ "planId": "pro", "targetMarket": "IN" }` quotes exactly the published price; verify it like any quote.
+With GST display `inclusive`, `price.amount` includes 18% GST (`net` + `gst` are split out).
 Impossible constraint combinations return `422 CONSTRAINT_CONFLICT`; constraints are not silently ignored.
+Buyer country: send optional `buyerCountry` (ISO alpha-2, from IP or billing address) on quote creation. Not `IN` → `422 BUYER_OUTSIDE_MARKET` (show your regular price). Projects may require it → `400 BUYER_COUNTRY_REQUIRED`.
+At verify, send optional `{ "paymentCountry": "IN" }` (card issuing country; UPI = IN). Mismatch → `422 PAYMENT_COUNTRY_MISMATCH` with `valid: false`; do not charge the India price.
+LIVE keys work only after the project is approved for LIVE in the dashboard: otherwise `403 LIVE_ACCESS_REQUIRED`, or `403 LIVE_ACCESS_SUSPENDED` when paused. TEST keys are unaffected.
+Keys can be limited to server IPs/CIDR ranges; other addresses get `403 API_KEY_IP_NOT_ALLOWED`.
 
 ## Reliability contract
 

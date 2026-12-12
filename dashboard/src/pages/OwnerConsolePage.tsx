@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Inbox, LogOut, MessageSquareText, RefreshCw, Search, Users } from 'lucide-react';
+import { Inbox, LogOut, MessageSquareText, RefreshCw, Rocket, Search, Users } from 'lucide-react';
 import { api, DashboardApiError } from '../api';
 import { useAuth } from '../auth';
 import { Badge, Dialog, EmptyState, Meter, Notice, SecretDialog, Skeleton, errorMessage, formatDate, formatDateTime, formatNumber, useConfirm } from '../components/Ui';
@@ -7,7 +7,18 @@ import { Badge, Dialog, EmptyState, Meter, Notice, SecretDialog, Skeleton, error
 type AccessStatus = 'PENDING' | 'APPROVED' | 'DISABLED' | 'REVOKED';
 type Activity = { usedThisMonth: number; activeKeys: number; quotes: number; verifiedQuotes: number; liveQuotes: number; lastQuoteAt: string | null; feedbackCount: number };
 type ApiKey = { id: string; keyPrefix: string; mode: 'TEST' | 'LIVE'; status: 'ACTIVE' | 'REVOKED'; lastUsedAt: string | null; createdAt: string };
-type Project = { id: string; name: string; status: 'ACTIVE' | 'ARCHIVED'; disabledByAdmin: boolean; monthlyRequestLimit: number; apiKeys: ApiKey[] };
+type LiveStatus = 'NOT_REQUESTED' | 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
+type Project = { id: string; name: string; status: 'ACTIVE' | 'ARCHIVED'; disabledByAdmin: boolean; monthlyRequestLimit: number; liveStatus: LiveStatus; liveDecisionNote: string | null; apiKeys: ApiKey[] };
+type LiveRequest = {
+  id: string; name: string; organizationId: string; liveStatus: Exclude<LiveStatus, 'NOT_REQUESTED'>; liveRequestedAt: string | null; liveDecidedAt: string | null;
+  liveDecisionNote: string | null; liveRequest: { website: string; product: string; monthlyVolume: string } | null;
+  organization: { name: string; accessStatus: AccessStatus }; pricesReady: boolean; verifiedTestQuotes: number;
+};
+type Decision = { organizationId: string; projectId: string; name: string; decision: 'APPROVED' | 'REJECTED' | 'SUSPENDED' };
+const volumeLabel: Record<string, string> = { under_1k: 'under 1,000', '1k_10k': '1,000–10,000', '10k_100k': '10,000–100,000', over_100k: 'over 100,000' };
+const liveLabel: Record<LiveStatus, [string, string]> = {
+  NOT_REQUESTED: ['TEST only', 'neutral'], REQUESTED: ['LIVE requested', 'warn'], APPROVED: ['LIVE approved', 'ok'], REJECTED: ['LIVE declined', 'bad'], SUSPENDED: ['LIVE paused', 'bad'],
+};
 type Customer = {
   id: string; name: string; accessStatus: AccessStatus; monthlyRequestLimit: number; createdAt: string; projectCount: number;
   memberships: { role: string; user: { name: string; email: string } }[]; activity: Activity | null;
@@ -18,7 +29,7 @@ type CustomerDetail = Omit<Customer, 'activity' | 'projectCount'> & {
 };
 type Overview = { adoption: { organizations: number; approvedOrganizations: number; activeProjects: number; activeKeys: number }; access: { pendingOrganizations: number; restrictedOrganizations: number } };
 type Feedback = { id: string; organizationId: string; organizationName: string; rating: string; comment: string | null; quoteId: string | null; createdAt: string; author: { name: string; email: string } | null; project: { id: string; name: string } | null };
-type Tab = 'queue' | 'customers' | 'feedback';
+type Tab = 'queue' | 'live' | 'customers' | 'feedback';
 type Sort = 'newest' | 'usage' | 'recent';
 
 const stages: readonly string[] = ['Signed up', 'Approved', 'Key created', 'First quote', 'Verified', 'Live'];
@@ -45,6 +56,27 @@ function Stage({ customer }: { customer: Customer }) {
   </span>;
 }
 
+function DecisionDialog({ decision, busy, onClose, onSubmit }: { decision: Decision | null; busy: boolean; onClose: () => void; onSubmit: (note: string) => void }) {
+  const [note, setNote] = useState('');
+  useEffect(() => setNote(''), [decision]);
+  const copy = decision && {
+    APPROVED: { title: `Approve ${decision.name} for LIVE?`, body: 'They can create LIVE keys and charge real buyers straight away. We email their owners and admins.', label: 'Approve LIVE', required: false },
+    REJECTED: { title: `Send ${decision.name} back?`, body: 'They stay on TEST and can fix things and ask again. Your reason is emailed to them.', label: 'Send back', required: true },
+    SUSPENDED: { title: `Pause LIVE for ${decision.name}?`, body: 'Their LIVE keys stop working immediately (403 LIVE_ACCESS_SUSPENDED). TEST keeps working. Approving again restores the same keys.', label: 'Pause LIVE', required: true },
+  }[decision.decision];
+  return <Dialog open={Boolean(decision)} title={copy?.title ?? ''} onClose={onClose} footer={<>
+    <button type="button" className="button" onClick={onClose} disabled={busy}>Cancel</button>
+    <button type="button" className={`button ${decision?.decision === 'APPROVED' ? 'primary' : 'danger'}`} disabled={busy || (copy?.required && !note.trim())} onClick={() => onSubmit(note.trim())}>{busy ? 'Saving…' : copy?.label}</button>
+  </>}>
+    <div className="form">
+      <p>{copy?.body}</p>
+      <label className="field">{copy?.required ? 'Reason (sent to the seller)' : 'Note (optional, sent to the seller)'}
+        <textarea rows={3} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder={decision?.decision === 'REJECTED' ? 'e.g. Your pricing page is not live yet' : ''} />
+      </label>
+    </div>
+  </Dialog>;
+}
+
 function QuotaEditor({ label, limit, onSave, disabled }: { label: string; limit: number; onSave: (value: number) => Promise<void>; disabled: boolean }) {
   const [value, setValue] = useState(String(limit));
   const [busy, setBusy] = useState(false);
@@ -69,6 +101,8 @@ export function OwnerConsolePage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [overview, setOverview] = useState<Overview>();
   const [feedback, setFeedback] = useState<Feedback[]>();
+  const [liveRequests, setLiveRequests] = useState<LiveRequest[]>();
+  const [decision, setDecision] = useState<Decision | null>(null);
   const [loading, setLoading] = useState(true);
   const [listFailed, setListFailed] = useState(false);
   const [error, setError] = useState('');
@@ -89,7 +123,8 @@ export function OwnerConsolePage() {
 
   const refresh = async () => {
     setLoading(true); setError('');
-    const [summary, list, inbox] = await Promise.allSettled([api<Overview>('/admin/overview'), api<Customer[]>('/admin/organizations'), api<Feedback[]>('/admin/feedback')]);
+    const [summary, list, inbox, live] = await Promise.allSettled([api<Overview>('/admin/overview'), api<Customer[]>('/admin/organizations'), api<Feedback[]>('/admin/feedback'), api<LiveRequest[]>('/admin/live-requests')]);
+    if (live.status === 'fulfilled') setLiveRequests(live.value); else setLiveRequests((current) => current ?? []);
     if (summary.status === 'fulfilled') setOverview(summary.value);
     if (list.status === 'fulfilled') setCustomers(list.value);
     if (inbox.status === 'fulfilled') setFeedback(inbox.value); else setFeedback((current) => current ?? []);
@@ -121,7 +156,7 @@ export function OwnerConsolePage() {
   };
   const setAccess = (customer: { id: string; name: string }, status: Exclude<AccessStatus, 'PENDING'>) => {
     const copy = {
-      APPROVED: { title: `Approve ${customer.name}?`, body: 'They can create TEST and LIVE keys and call the API straight away, within their monthly limit.', label: 'Approve', success: `${customer.name} is approved. They can now create API keys.` },
+      APPROVED: { title: `Approve ${customer.name}?`, body: 'They can create TEST keys and call the API straight away, within their monthly limit. Each project still needs its own LIVE approval before LIVE keys work.', label: 'Approve', success: `${customer.name} is approved. They can now create API keys.` },
       DISABLED: { title: `Pause ${customer.name}?`, body: 'API requests and key creation stop immediately. You can approve them again later.', label: 'Pause access', success: `${customer.name} is paused.` },
       REVOKED: { title: `Revoke ${customer.name}?`, body: 'Access ends immediately. Use this for workspaces that should not come back; pausing is reversible.', label: 'Revoke access', success: `${customer.name} is revoked.` },
     }[status];
@@ -138,6 +173,13 @@ export function OwnerConsolePage() {
     finally { setBusy(false); }
   };
 
+  const decide = async (note: string) => {
+    if (!decision) return;
+    const done = { APPROVED: 'approved for LIVE', REJECTED: 'sent back with your reason', SUSPENDED: 'paused for LIVE' }[decision.decision];
+    await mutate(`${decision.name} ${done}. They have been emailed.`, `/admin/organizations/${decision.organizationId}/projects/${decision.projectId}/live`, { decision: decision.decision, ...(note ? { note } : {}) });
+    setDecision(null);
+  };
+  const liveWaiting = (liveRequests ?? []).filter((entry) => entry.liveStatus === 'REQUESTED');
   const pending = customers.filter((customer) => customer.accessStatus === 'PENDING').sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -154,16 +196,17 @@ export function OwnerConsolePage() {
 
   const tabs: [Tab, string, ReactNode, number | undefined][] = [
     ['queue', 'Review queue', <Inbox size={16} aria-hidden="true" />, pending.length],
+    ['live', 'Go-live requests', <Rocket size={16} aria-hidden="true" />, liveWaiting.length],
     ['customers', 'Customers', <Users size={16} aria-hidden="true" />, customers.length],
     ['feedback', 'Feedback', <MessageSquareText size={16} aria-hidden="true" />, feedback?.length],
   ];
 
   return <div className="owner">
     <header className="owner-bar">
-      <span className="brand light"><span className="brand-mark">L</span>LocalPrice<span className="owner-tag">Owner</span></span>
+      <span className="brand light"><span className="brand-mark">₹</span>LocalPrice<span className="owner-tag">Owner</span></span>
       <nav className="owner-tabs" aria-label="Owner console">
         {tabs.map(([id, label, icon, count]) => <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
-          {icon}{label}{count !== undefined && <span className={`count ${id === 'queue' && count > 0 ? 'hot' : ''}`}>{count}</span>}
+          {icon}{label}{count !== undefined && <span className={`count ${(id === 'queue' || id === 'live') && count > 0 ? 'hot' : ''}`}>{count}</span>}
         </button>)}
       </nav>
       <div className="owner-account">
@@ -203,6 +246,30 @@ export function OwnerConsolePage() {
               </div>
             </li>;
           })}</ul> : <EmptyState icon={Inbox} title="All caught up">New sign-ups that request access will appear here.</EmptyState>}
+      </section>}
+
+      {tab === 'live' && <section className="panel flush">
+        <div className="panel-head"><div><h2>Go-live requests</h2><p>Projects asking for LIVE keys. Check the website and that prices are published before approving.</p></div></div>
+        {!liveRequests ? <Skeleton rows={4} /> : liveRequests.length ? <ul className="queue">{liveRequests.map((entry) => <li key={entry.id}>
+          <div className="queue-main static">
+            <strong>{entry.organization.name} · {entry.name} <Badge tone={liveLabel[entry.liveStatus][1]}>{liveLabel[entry.liveStatus][0]}</Badge></strong>
+            {entry.liveRequest && <span><a className="text-link" href={entry.liveRequest.website} target="_blank" rel="noreferrer noopener">{entry.liveRequest.website}</a> · {volumeLabel[entry.liveRequest.monthlyVolume] ?? entry.liveRequest.monthlyVolume} checkouts/month</span>}
+            {entry.liveRequest && <span className="request-text">{entry.liveRequest.product}</span>}
+            <small>
+              {entry.liveRequestedAt ? `Asked ${formatDateTime(entry.liveRequestedAt)}` : 'Approved before LIVE review existed'}
+              {' · '}{entry.pricesReady ? 'prices published' : 'no published prices'}
+              {' · '}{entry.verifiedTestQuotes ? `${formatNumber(entry.verifiedTestQuotes)} TEST checkouts verified` : 'no TEST checkout verified yet'}
+              {entry.organization.accessStatus !== 'APPROVED' && ` · workspace ${entry.organization.accessStatus.toLowerCase()}`}
+              {entry.liveDecisionNote && ` · note: ${entry.liveDecisionNote}`}
+            </small>
+          </div>
+          <div className="queue-actions">
+            <button className="button" onClick={() => void loadDetail(entry.organizationId)}>Customer</button>
+            {entry.liveStatus === 'REQUESTED' && <button className="button" disabled={busy} onClick={() => setDecision({ organizationId: entry.organizationId, projectId: entry.id, name: entry.name, decision: 'REJECTED' })}>Send back</button>}
+            {entry.liveStatus === 'APPROVED' && <button className="button danger-outline" disabled={busy} onClick={() => setDecision({ organizationId: entry.organizationId, projectId: entry.id, name: entry.name, decision: 'SUSPENDED' })}>Pause LIVE</button>}
+            {entry.liveStatus !== 'APPROVED' && entry.liveStatus !== 'REJECTED' && <button className="button primary" disabled={busy} onClick={() => setDecision({ organizationId: entry.organizationId, projectId: entry.id, name: entry.name, decision: 'APPROVED' })}>{entry.liveStatus === 'SUSPENDED' ? 'Restore LIVE' : 'Approve LIVE'}</button>}
+          </div>
+        </li>)}</ul> : <EmptyState icon={Rocket} title="No go-live requests yet">When a seller asks to use LIVE keys, it shows up here.</EmptyState>}
       </section>}
 
       {tab === 'customers' && <section className="panel flush">
@@ -291,9 +358,12 @@ export function OwnerConsolePage() {
             const usable = detail.accessStatus === 'APPROVED' && project.status === 'ACTIVE' && !project.disabledByAdmin;
             return <article className="project-card" key={project.id}>
               <div className="project-card-head">
-                <div><strong>{project.name}</strong><div className="badge-row"><Badge value={project.disabledByAdmin ? 'DISABLED' : project.status}>{project.disabledByAdmin ? 'Disabled by you' : undefined}</Badge><small className="num">{formatNumber(usage?.used ?? 0)} / {formatNumber(project.monthlyRequestLimit)} this month</small></div></div>
+                <div><strong>{project.name}</strong><div className="badge-row"><Badge value={project.disabledByAdmin ? 'DISABLED' : project.status}>{project.disabledByAdmin ? 'Disabled by you' : undefined}</Badge><Badge tone={liveLabel[project.liveStatus][1]}>{liveLabel[project.liveStatus][0]}</Badge><small className="num">{formatNumber(usage?.used ?? 0)} / {formatNumber(project.monthlyRequestLimit)} this month</small></div></div>
                 <div className="row-actions">
-                  {usable && <><button className="button small" disabled={busy} onClick={() => void createKey(detail.id, project.id, 'TEST')}>New TEST key</button><button className="button small" disabled={busy} onClick={() => void createKey(detail.id, project.id, 'LIVE')}>New LIVE key</button></>}
+                  {usable && <><button className="button small" disabled={busy} onClick={() => void createKey(detail.id, project.id, 'TEST')}>New TEST key</button>{project.liveStatus === 'APPROVED' && <button className="button small" disabled={busy} onClick={() => void createKey(detail.id, project.id, 'LIVE')}>New LIVE key</button>}</>}
+                  {project.liveStatus === 'APPROVED'
+                    ? <button className="button small" disabled={busy} onClick={() => setDecision({ organizationId: detail.id, projectId: project.id, name: project.name, decision: 'SUSPENDED' })}>Pause LIVE</button>
+                    : <button className="button small" disabled={busy} onClick={() => setDecision({ organizationId: detail.id, projectId: project.id, name: project.name, decision: 'APPROVED' })}>{project.liveStatus === 'SUSPENDED' ? 'Restore LIVE' : 'Approve LIVE'}</button>}
                   <button className={`text-link ${project.disabledByAdmin ? '' : 'danger'}`} disabled={busy} onClick={() => confirm.ask({
                     title: `${project.disabledByAdmin ? 'Enable' : 'Disable'} ${project.name}?`,
                     body: <p>{project.disabledByAdmin ? 'Its active keys will work again immediately.' : 'Requests with this project’s keys are rejected immediately. The customer cannot re-enable it.'}</p>,
@@ -325,6 +395,7 @@ export function OwnerConsolePage() {
         </section>
       </div>}
     </Dialog>
+    <DecisionDialog decision={decision} busy={busy} onClose={() => setDecision(null)} onSubmit={(note) => void decide(note)} />
     <SecretDialog secret={secret} onClose={() => setSecret('')} audience="Send it to the customer through a secure channel; it cannot be recovered later." />
     {confirm.element}
   </div>;

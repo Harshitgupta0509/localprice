@@ -5,9 +5,9 @@ import { api } from '../api';
 import { useDashboard } from '../components/DashboardLayout';
 import { CopyButton, EmptyState, Notice, PageHeader, Panel, errorMessage } from '../components/Ui';
 
-const currencies = ['USD', 'EUR', 'JPY', 'KRW', 'AED'] as const;
+const currencies = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'SGD', 'JPY', 'KRW', 'AED'] as const;
 const productTypes = [['saas', 'SaaS'], ['ai_tool', 'AI tool'], ['developer_tool', 'Developer tool'], ['creator_tool', 'Creator tool'], ['online_course', 'Online course'], ['gaming', 'Gaming']] as const;
-const symbols: Record<string, string> = { USD: '$', EUR: '€', JPY: '¥', KRW: '₩', AED: 'AED ' };
+const symbols: Record<string, string> = { USD: '$', EUR: '€', GBP: '£', CAD: 'CA$', AUD: 'A$', SGD: 'S$', JPY: '¥', KRW: '₩', AED: 'AED ' };
 
 type Preview = {
   pricingMode: 'localized' | 'fx'; sourceAmount: string; sourceCurrency: string; localizedAmount: string; productType: string | null;

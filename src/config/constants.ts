@@ -1,4 +1,4 @@
-export const SUPPORTED_SOURCE_CURRENCIES = ['USD', 'EUR', 'JPY', 'KRW', 'AED'] as const;
+export const SUPPORTED_SOURCE_CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'SGD', 'JPY', 'KRW', 'AED'] as const;
 export const SUPPORTED_TARGET_MARKETS = ['IN'] as const;
 export const SUPPORTED_PRICING_MODES = ['localized', 'fx'] as const;
 export const SUPPORTED_PRODUCT_TYPES = [

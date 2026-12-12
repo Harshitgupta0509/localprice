@@ -43,5 +43,11 @@
       "source": "/owner",
       "destination": "/dashboard/index.html"
     }
+  ],
+  "crons": [
+    {
+      "path": "/v1/internal/repricing-check",
+      "schedule": "30 3 * * *"
+    }
   ]
 }

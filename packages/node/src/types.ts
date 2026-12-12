@@ -1,4 +1,4 @@
-export type SourceCurrency = 'USD' | 'EUR' | 'JPY' | 'KRW' | 'AED';
+export type SourceCurrency = 'USD' | 'EUR' | 'GBP' | 'CAD' | 'AUD' | 'SGD' | 'JPY' | 'KRW' | 'AED';
 export type TargetMarket = 'IN';
 export type LocalizedCurrency = 'INR';
 export type ProductType = 'saas' | 'ai_tool' | 'developer_tool' | 'creator_tool' | 'online_course' | 'gaming';

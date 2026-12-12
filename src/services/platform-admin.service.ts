@@ -134,7 +134,7 @@ export const getPlatformOrganization = async (organizationId: string) => {
       id: true, name: true, accessStatus: true, monthlyRequestLimit: true, createdAt: true,
       memberships: { select: { role: true, user: { select: { name: true, email: true } } } },
       projects: { orderBy: { createdAt: 'desc' }, select: {
-        id: true, name: true, status: true, disabledByAdmin: true, monthlyRequestLimit: true, createdAt: true,
+        id: true, name: true, status: true, disabledByAdmin: true, monthlyRequestLimit: true, createdAt: true, liveStatus: true, liveDecisionNote: true,
         apiKeys: { orderBy: { createdAt: 'desc' }, select: { id: true, keyPrefix: true, mode: true, status: true, lastUsedAt: true, createdAt: true } },
       } },
       quotaPeriods: { where: { periodStart: period.periodStart }, select: { scopeKey: true, used: true } },

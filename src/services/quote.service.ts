@@ -13,7 +13,12 @@ import type { CreateQuoteInput } from '../schemas/quote.schema.js';
 import { AppError } from '../utils/app-error.js';
 import { calculateFxPrice, calculateLocalizedPrice } from './pricing-engine.service.js';
 import type { AuthContext } from '../types/auth-context.js';
-import { applyProjectPricingDefaults } from './project-pricing.service.js';
+import { applyProjectPricingDefaults, type ResolvedLocalizedQuoteInput } from './project-pricing.service.js';
+import { Decimal as EngineDecimal } from 'decimal.js';
+import { PLAN_QUOTE_VERSION, STRATEGY_ENGINE_VERSION, priceAmount, type PricedAmount } from '../domain/pricing/strategy-engine.js';
+import type { PlanQuoteInput } from '../schemas/strategy.schema.js';
+import { fxProvider } from './fx/cached-fx.provider.js';
+import { readPricingConfig, type PublishedPlanPrice, type PublishedPriceList } from './pricing-strategy.service.js';
 
 const MAX_PUBLIC_ID_ATTEMPTS = 3;
 
@@ -36,6 +41,7 @@ export type QuoteResponse = {
   localizedAmount: string;
   localizedCurrency: string;
   targetMarket: string;
+  buyerCountry: string | null;
   productType: string | null;
   pricingModelVersion: string;
   fx: { rate: string | null; provider: string | null; asOf: string | null; convertedAmount: string | null };
@@ -53,8 +59,35 @@ export type QuoteResponse = {
   };
   recommendation: { amount: string; currency: string; range: { min: string | null; max: string | null } };
   rounding: { strategy: string };
+  // Present for quotes made with a v2 pricing strategy: which rules and prices made this quote.
+  strategy?: QuoteStrategyRecord;
   createdAt: string;
   expiresAt: string;
+};
+
+export type QuoteStrategyRecord = {
+  version: number;
+  hash: string;
+  planId: string | null;
+  priceListHash: string | null;
+  rateLocked: boolean;
+  taxDisplay: 'inclusive' | 'exclusive';
+  price: { amount: string; net: string; gst: string; gstPercent: string };
+  discount: { target: string; actual: string; maximum: string };
+  guarantees: string[];
+};
+
+const STRATEGY_GUARANTEES = [
+  'not_above_straight_conversion',
+  'not_below_seller_floor',
+  'plan_order_kept',
+  'checkout_equals_quote',
+];
+
+const strategyRecord = (quote: Quote): QuoteStrategyRecord | undefined => {
+  if (!quote.pricingModelVersion.startsWith(STRATEGY_ENGINE_VERSION)) return undefined;
+  const record = quote.sellerConstraints as Partial<QuoteStrategyRecord> | null;
+  return record && typeof record.version === 'number' ? record as QuoteStrategyRecord : undefined;
 };
 
 export type VerifiedQuoteResponse = {
@@ -63,6 +96,8 @@ export type VerifiedQuoteResponse = {
   status: 'ACTIVE';
   pricingMode: 'localized' | 'fx';
   checkout: { amount: string; currency: 'INR' };
+  buyerCountry: string | null;
+  paymentCountry: string | null;
   expiresAt: string;
 };
 
@@ -76,6 +111,7 @@ export const toQuoteResponse = (quote: Quote, now: Date): QuoteResponse => ({
   localizedAmount: quote.localizedAmount.toFixed(2),
   localizedCurrency: quote.localizedCurrency,
   targetMarket: quote.targetMarket,
+  buyerCountry: quote.buyerCountry ?? null,
   productType: quote.productType,
   pricingModelVersion: quote.pricingModelVersion,
   fx: {
@@ -104,6 +140,7 @@ export const toQuoteResponse = (quote: Quote, now: Date): QuoteResponse => ({
     range: { min: decimalString(quote.rangeMin, 2), max: decimalString(quote.rangeMax, 2) },
   },
   rounding: { strategy: quote.roundingStrategy },
+  ...(strategyRecord(quote) ? { strategy: strategyRecord(quote) } : {}),
   createdAt: quote.createdAt.toISOString(),
   expiresAt: quote.expiresAt.toISOString(),
 });
@@ -133,7 +170,7 @@ const assertCheckoutIntegrity = (quote: Quote): void => {
     && quote.roundingStrategy === 'currency_precision_half_up';
 
   const hasValidLocalizedRecord = quote.pricingMode === 'LOCALIZED'
-    && quote.pricingModelVersion === 'v1'
+    && ['v1', STRATEGY_ENGINE_VERSION, PLAN_QUOTE_VERSION].includes(quote.pricingModelVersion)
     && quote.productType !== null
     && quote.effectiveFloor !== null
     && quote.effectiveCeiling !== null
@@ -155,6 +192,138 @@ const assertCheckoutIntegrity = (quote: Quote): void => {
     );
   }
 };
+
+type QuotePricingData = Omit<Prisma.QuoteUncheckedCreateInput, 'publicId' | 'status' | 'projectId' | 'apiMode' | 'createdAt' | 'expiresAt'>;
+
+const strategyColumns = (priced: Pick<PricedAmount, 'sourceAmount' | 'sourceCurrency' | 'fxRate' | 'convertedAmount' | 'targetDiscountPercent' | 'price' | 'floorDisplay' | 'ceilingDisplay' | 'floorConstraint'> & {
+  targetDisplay: EngineDecimal; constraints: { type: string; amount: string }[];
+}, meta: { productType: string; version: string; provider: string; asOf: Date | null; record: QuoteStrategyRecord }): QuotePricingData => ({
+  pricingMode: 'LOCALIZED',
+  sourceAmount: priced.sourceAmount.toFixed(4),
+  sourceCurrency: priced.sourceCurrency,
+  localizedAmount: priced.price.toFixed(2),
+  localizedCurrency: 'INR',
+  targetMarket: 'IN',
+  productType: meta.productType,
+  pricingModelVersion: meta.version,
+  fxRate: priced.fxRate.toFixed(10),
+  fxProvider: meta.provider,
+  fxRateAsOf: meta.asOf,
+  fxEquivalentAmount: priced.convertedAmount.toFixed(2),
+  affordabilityFactor: new EngineDecimal(1).minus(priced.targetDiscountPercent.div(100)).toFixed(6),
+  categoryFactor: '1.000000',
+  rawRecommendedAmount: priced.targetDisplay.toFixed(2),
+  // Stored floor rounds down and ceiling rounds up, so the exact price always sits inside them.
+  effectiveFloor: priced.floorDisplay.toDecimalPlaces(2, EngineDecimal.ROUND_FLOOR).toFixed(2),
+  effectiveCeiling: priced.ceilingDisplay.toDecimalPlaces(2, EngineDecimal.ROUND_CEIL).toFixed(2),
+  effectiveFloorConstraint: priced.floorConstraint,
+  rangeMin: priced.price.toFixed(2),
+  rangeMax: priced.price.toFixed(2),
+  roundingStrategy: 'nearest_local_price_point',
+  appliedConstraints: toJson(priced.constraints),
+  sellerConstraints: toJson(meta.record),
+});
+
+// Amount-based quote for a project with a v2 strategy. Uses the published, locked
+// rate for the currency when there is one, so prices match the published list.
+const strategyQuoteData = async (input: ResolvedLocalizedQuoteInput): Promise<QuotePricingData> => {
+  const strategy = input.strategy!;
+  const list = input.priceList?.strategyVersion === strategy.version ? input.priceList : undefined;
+  const locked = list?.rates[input.currency];
+  const rate = locked
+    ? { rate: new EngineDecimal(locked.rate), provider: locked.provider, asOf: locked.asOf ? new Date(locked.asOf) : null }
+    : await fxProvider.getRate(input.currency, 'INR');
+  const priced = priceAmount({
+    sourceAmount: new EngineDecimal(input.amount.toString()),
+    sourceCurrency: input.currency,
+    discountPercent: new EngineDecimal(strategy.discountPercent.toString()),
+    maximumDiscountPercent: strategy.maximumDiscountPercent === undefined ? undefined : new EngineDecimal(strategy.maximumDiscountPercent.toString()),
+    taxDisplay: strategy.taxDisplay,
+    fx: { [input.currency]: rate.rate },
+  });
+  const factor = strategy.taxDisplay === 'inclusive' ? new EngineDecimal('1.18') : new EngineDecimal(1);
+  return strategyColumns({
+    ...priced,
+    targetDisplay: priced.targetNet.mul(factor),
+    constraints: priced.constraints.map(({ type, amount }) => ({ type, amount: amount.mul(factor).toFixed(2) })),
+  }, {
+    productType: input.productType,
+    version: STRATEGY_ENGINE_VERSION,
+    provider: rate.provider,
+    asOf: rate.asOf,
+    record: {
+      version: strategy.version,
+      hash: strategy.hash,
+      planId: null,
+      priceListHash: list?.hash ?? null,
+      rateLocked: Boolean(locked),
+      taxDisplay: strategy.taxDisplay,
+      price: { amount: priced.price.toFixed(2), net: priced.net.toFixed(2), gst: priced.gst.toFixed(2), gstPercent: '18' },
+      discount: { target: priced.targetDiscountPercent.toString(), actual: priced.actualDiscountPercent.toFixed(2), maximum: priced.maximumDiscountPercent.toString() },
+      guarantees: STRATEGY_GUARANTEES.filter((guarantee) => guarantee !== 'plan_order_kept'),
+    },
+  });
+};
+
+const planQuoteData = (list: PublishedPriceList, plan: PublishedPlanPrice): QuotePricingData => {
+  const rate = list.rates[plan.source.currency as keyof PublishedPriceList['rates']];
+  return strategyColumns({
+    sourceAmount: new EngineDecimal(plan.source.amount),
+    sourceCurrency: plan.source.currency as PricedAmount['sourceCurrency'],
+    fxRate: new EngineDecimal(plan.fx.rate),
+    convertedAmount: new EngineDecimal(plan.fx.convertedAmount),
+    targetDiscountPercent: new EngineDecimal(plan.discount.target),
+    price: new EngineDecimal(plan.price.amount),
+    floorDisplay: new EngineDecimal(plan.floor),
+    ceilingDisplay: new EngineDecimal(plan.ceiling),
+    floorConstraint: plan.floorConstraint as PricedAmount['floorConstraint'],
+    targetDisplay: new EngineDecimal(plan.price.amount),
+    constraints: plan.constraints,
+  }, {
+    productType: list.productType,
+    version: PLAN_QUOTE_VERSION,
+    provider: rate?.provider ?? 'locked',
+    asOf: rate?.asOf ? new Date(rate.asOf) : null,
+    record: {
+      version: list.strategyVersion,
+      hash: list.strategyHash,
+      planId: plan.planId,
+      priceListHash: list.hash,
+      rateLocked: true,
+      taxDisplay: list.taxDisplay,
+      price: { ...plan.price, gstPercent: list.gstPercent },
+      discount: plan.discount,
+      guarantees: STRATEGY_GUARANTEES,
+    },
+  });
+};
+
+// Quote for a plan from the published price list: the price is exactly what was published.
+export const preparePlanQuote = async (
+  input: PlanQuoteInput,
+  auth: AuthContext,
+  now: Date = new Date(),
+): Promise<Omit<Prisma.QuoteUncheckedCreateInput, 'publicId'>> => {
+  const project = await prisma.project.findFirst({
+    where: { id: auth.projectId, organizationId: auth.organizationId, status: 'ACTIVE' },
+    select: { pricingConfig: true },
+  });
+  if (!project) throw new AppError(403, 'PROJECT_INACTIVE', 'Project is not active');
+  const list = readPricingConfig(project.pricingConfig).priceList;
+  if (!list) throw new AppError(409, 'PRICE_LIST_NOT_PUBLISHED', 'Publish your India prices in the dashboard before quoting plans');
+  const plan = list.plans.find((entry) => entry.planId === input.planId);
+  if (!plan) throw new AppError(404, 'PLAN_NOT_FOUND', `No published plan with id "${input.planId}"`);
+  return {
+    status: 'ACTIVE',
+    projectId: auth.projectId,
+    apiMode: auth.apiMode,
+    createdAt: now,
+    expiresAt: calculateQuoteExpiry(now, env.QUOTE_TTL_MINUTES),
+    ...planQuoteData(list, plan),
+  };
+};
+
+export const isPlanQuoteInput = (input: CreateQuoteInput | PlanQuoteInput): input is PlanQuoteInput => 'planId' in input;
 
 export const prepareQuote = async (
   input: CreateQuoteInput,
@@ -201,6 +370,8 @@ export const prepareQuote = async (
         rangeMax: null,
         roundingStrategy: 'currency_precision_half_up',
       };
+    } else if (effectiveInput.strategy) {
+      data = { ...commonData, ...(await strategyQuoteData(effectiveInput)) };
     } else {
       const { pricing: result, sourceFx, constraints } = await calculateLocalizedPrice(effectiveInput);
       data = {
@@ -247,8 +418,28 @@ export const prepareQuote = async (
 export const persistQuote = async (data: Omit<Prisma.QuoteUncheckedCreateInput, 'publicId'>, db: Prisma.TransactionClient = prisma) =>
   db.quote.create({ data: { ...data, publicId: generatePublicQuoteId() } });
 
-export const createQuote = async (input: CreateQuoteInput, auth: AuthContext, now = new Date()) =>
-  toQuoteResponse(await persistQuote(await prepareQuote(input, auth, now)), now);
+// India prices are for buyers in India. A buyer the seller places elsewhere gets no India quote,
+// and a project can insist that every quote says where the buyer is.
+export const checkBuyerCountry = (buyerCountry: string | undefined, targetMarket: string, requireBuyerCountry: boolean) => {
+  if (buyerCountry === undefined) {
+    if (requireBuyerCountry) throw new AppError(400, 'BUYER_COUNTRY_REQUIRED', 'This project requires buyerCountry on every quote');
+    return null;
+  }
+  if (buyerCountry !== targetMarket) {
+    throw new AppError(422, 'BUYER_OUTSIDE_MARKET', `This buyer is in ${buyerCountry}, not ${targetMarket}. Show your regular price.`, { buyerCountry, targetMarket });
+  }
+  return buyerCountry;
+};
+
+export const prepareAnyQuote = async (input: CreateQuoteInput | PlanQuoteInput, auth: AuthContext, now: Date = new Date()) => {
+  const project = await prisma.project.findFirst({ where: { id: auth.projectId, organizationId: auth.organizationId }, select: { requireBuyerCountry: true } });
+  const buyerCountry = checkBuyerCountry(input.buyerCountry, input.targetMarket, project?.requireBuyerCountry ?? false);
+  const prepared = isPlanQuoteInput(input) ? await preparePlanQuote(input, auth, now) : await prepareQuote(input, auth, now);
+  return { ...prepared, buyerCountry };
+};
+
+export const createQuote = async (input: CreateQuoteInput | PlanQuoteInput, auth: AuthContext, now = new Date()) =>
+  toQuoteResponse(await persistQuote(await prepareAnyQuote(input, auth, now)), now);
 
 export const getQuoteById = async (
   quoteId: string,
@@ -267,6 +458,7 @@ export const verifyQuote = async (
   auth: AuthContext,
   now: Date = new Date(),
   db: Prisma.TransactionClient = prisma,
+  paymentCountry?: string,
 ): Promise<VerifiedQuoteResponse> => {
   const quote = await db.quote.findFirst({
     where: { publicId: quoteId, projectId: auth.projectId, apiMode: auth.apiMode },
@@ -291,12 +483,20 @@ export const verifyQuote = async (
   }
 
   assertCheckoutIntegrity(quote);
+  // A payment method from outside the market means the India price should not be charged.
+  if (paymentCountry !== undefined && paymentCountry !== quote.targetMarket) {
+    throw new AppError(422, 'PAYMENT_COUNTRY_MISMATCH', `The payment method is from ${paymentCountry}, not ${quote.targetMarket}. Charge your regular price.`, {
+      valid: false, reason: 'PAYMENT_COUNTRY_MISMATCH', quoteId, paymentCountry, targetMarket: quote.targetMarket,
+    });
+  }
   return {
     valid: true,
     quoteId,
     status: 'ACTIVE',
     pricingMode: quote.pricingMode === 'FX' ? 'fx' : 'localized',
     checkout: { amount: quote.localizedAmount.toFixed(2), currency: 'INR' },
+    buyerCountry: quote.buyerCountry ?? null,
+    paymentCountry: paymentCountry ?? null,
     expiresAt: quote.expiresAt.toISOString(),
   };
 };

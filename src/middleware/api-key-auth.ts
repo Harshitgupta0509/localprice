@@ -12,7 +12,7 @@ export const requireApiKey: RequestHandler = async (request, _response, next) =>
     const match = /^Bearer ([^\s]+)$/i.exec(authorization);
     if (!match) return next(new AppError(401, 'API_KEY_INVALID', 'Authorization header is malformed'));
 
-    request.auth = await authenticateApiKey(match[1] as string);
+    request.auth = await authenticateApiKey(match[1] as string, request.ip);
     request.log = request.log.child({
       organizationId: request.auth.organizationId,
       projectId: request.auth.projectId,

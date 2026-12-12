@@ -46,6 +46,15 @@ enum AccessStatus {
   REVOKED
 }
 
+// LIVE keys work only for projects the LocalPrice owner has approved.
+enum LiveAccessStatus {
+  NOT_REQUESTED
+  REQUESTED
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
 enum SubscriptionPlan {
   SANDBOX
   STARTER
@@ -186,6 +195,13 @@ model Project {
   name           String       @db.VarChar(160)
   monthlyRequestLimit Int     @default(10000)
   disabledByAdmin Boolean     @default(false)
+  liveStatus     LiveAccessStatus @default(NOT_REQUESTED)
+  liveRequest    Json?
+  liveRequestedAt DateTime?
+  liveDecidedAt  DateTime?
+  liveDecisionNote String?    @db.VarChar(500)
+  // When true, every quote must say which country the buyer is in.
+  requireBuyerCountry Boolean @default(false)
   idempotencyRecords IdempotencyRecord[]
   operations BusinessOperation[]
   pricingConfig  Json?
@@ -198,6 +214,7 @@ model Project {
   updatedAt      DateTime     @updatedAt
 
   @@index([organizationId])
+  @@index([liveStatus])
 }
 
 model ApiKey {
@@ -208,6 +225,9 @@ model ApiKey {
   secretHash String       @db.VarChar(128)
   secretSalt String       @db.VarChar(64)
   mode       ApiMode
+  label      String?      @db.VarChar(80)
+  // Empty means any address. Entries are single IPs or CIDR ranges.
+  allowedIps String[]     @default([])
   status     ApiKeyStatus @default(ACTIVE)
   lastUsedAt DateTime?
   createdAt  DateTime     @default(now())
@@ -224,6 +244,7 @@ model Quote {
   localizedAmount          Decimal     @db.Decimal(20, 2)
   localizedCurrency        String      @default("INR") @db.VarChar(3)
   targetMarket             String      @db.VarChar(2)
+  buyerCountry             String?     @db.VarChar(2)
   productType              String?     @db.VarChar(100)
   pricingMode              PricingMode @default(LOCALIZED)
   pricingModelVersion      String      @default("phase1-placeholder") @db.VarChar(32)

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SUPPORTED_PRODUCT_TYPES } from '../config/constants.js';
 import { sellerConstraintsSchema } from './quote.schema.js';
+import { MAX_ALLOWED_IPS, parseIpRule } from '../domain/auth/ip-allowlist.js';
 
 const email = z.email().max(254).transform((value) => value.trim().toLowerCase());
 const password = z.string().min(12).max(128);
@@ -56,6 +57,27 @@ export const platformOrganizationQuerySchema = z.object({ status: z.enum(['PENDI
 export const platformAccessSchema = z.strictObject({ status: z.enum(['APPROVED', 'DISABLED', 'REVOKED']) });
 export const platformQuotaSchema = z.strictObject({ monthlyRequestLimit: z.number().int().min(0).max(10_000_000) });
 export const platformProjectAccessSchema = z.strictObject({ status: z.enum(['ACTIVE', 'ARCHIVED']) });
+
+// Phase 3: going LIVE, key restrictions and who gets India prices.
+export const liveRequestSchema = z.strictObject({
+  website: z.url({ protocol: /^https?$/ }).max(300),
+  product: z.string().trim().min(10, 'Tell us a little more about what you sell').max(600),
+  monthlyVolume: z.enum(['under_1k', '1k_10k', '10k_100k', 'over_100k']),
+});
+export const liveDecisionSchema = z.strictObject({
+  decision: z.enum(['APPROVED', 'REJECTED', 'SUSPENDED']),
+  note: z.string().trim().min(1).max(500).optional(),
+}).refine((value) => value.decision === 'APPROVED' || value.note !== undefined, { path: ['note'], message: 'Say why, so the seller knows what to fix' });
+export const apiKeyRestrictionsSchema = z.strictObject({
+  label: z.string().trim().max(80).nullable().optional(),
+  allowedIps: z.array(z.string().trim().refine((rule) => parseIpRule(rule) !== null, 'Use an IP address like 203.0.113.7 or a range like 203.0.113.0/24'))
+    .max(MAX_ALLOWED_IPS).optional(),
+}).refine((value) => Object.keys(value).length > 0, 'At least one field is required');
+export const projectSecuritySchema = z.strictObject({ requireBuyerCountry: z.boolean() });
+
+export type LiveRequestInput = z.infer<typeof liveRequestSchema>;
+export type LiveDecisionInput = z.infer<typeof liveDecisionSchema>;
+export type ApiKeyRestrictionsInput = z.infer<typeof apiKeyRestrictionsSchema>;
 
 export type SignupInput = z.infer<typeof signupSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

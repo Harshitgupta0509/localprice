@@ -4,10 +4,14 @@ import type { CreateQuoteInput, CreateQuoteRequest } from '../schemas/quote.sche
 import type { ProductType } from '../domain/pricing/pricing.types.js';
 import type { AuthContext } from '../types/auth-context.js';
 import { AppError } from '../utils/app-error.js';
+import { readPricingConfig, type PublishedPriceList, type StoredStrategy } from './pricing-strategy.service.js';
 
 export type ResolvedLocalizedQuoteInput = CreateQuoteInput & {
   pricingMode: 'localized';
   productType: ProductType;
+  // Set when the project uses a v2 pricing strategy saved in the dashboard.
+  strategy?: StoredStrategy;
+  priceList?: PublishedPriceList;
 };
 
 export type ResolvedFxQuoteInput = CreateQuoteInput & {
@@ -28,6 +32,21 @@ export const applyProjectPricingDefaults = async (
   });
   if (!project) throw new AppError(403, 'PROJECT_INACTIVE', 'Project is not active');
 
+  const config = readPricingConfig(project.pricingConfig);
+  const legacyRules = pricingRulesSchema.safeParse(config.legacy);
+  if (!legacyRules.success) {
+    throw new AppError(500, 'PROJECT_PRICING_CONFIG_INVALID', 'Project pricing configuration is invalid');
+  }
+  // Rules saved in the dashboard are the final word: a request cannot loosen or replace them.
+  const dashboardManaged = config.strategy !== undefined || legacyRules.data.sellerConstraints !== undefined;
+  if (dashboardManaged && input.sellerConstraints !== undefined) {
+    throw new AppError(
+      400,
+      'RULES_MANAGED_IN_DASHBOARD',
+      "This project's pricing rules are set in the LocalPrice dashboard. Remove sellerConstraints from the request.",
+    );
+  }
+
   if (input.pricingMode === 'fx') {
     if (input.sellerConstraints !== undefined) {
       throw new AppError(
@@ -40,11 +59,17 @@ export const applyProjectPricingDefaults = async (
     return { ...fxInput, pricingMode: 'fx' };
   }
 
-  const parsed = pricingRulesSchema.safeParse(project.pricingConfig ?? {});
-  if (!parsed.success) {
-    throw new AppError(500, 'PROJECT_PRICING_CONFIG_INVALID', 'Project pricing configuration is invalid');
+  if (config.strategy) {
+    return {
+      ...input,
+      pricingMode: 'localized',
+      productType: input.productType ?? config.strategy.productType,
+      strategy: config.strategy,
+      ...(config.priceList ? { priceList: config.priceList } : {}),
+    };
   }
 
+  const parsed = legacyRules;
   const productType = input.productType ?? parsed.data.defaultProductType;
   if (!productType) {
     throw new AppError(400, 'PRODUCT_TYPE_REQUIRED', 'productType is required when the project has no default');

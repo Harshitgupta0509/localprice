@@ -1,7 +1,7 @@
 import { FrankfurterProvider } from '../src/services/fx/frankfurter.provider.js';
 
 // Explicit operator verification only. It is intentionally not part of npm test.
-const currencies = ['USD', 'EUR', 'JPY', 'KRW', 'AED'] as const;
+const currencies = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'SGD', 'JPY', 'KRW', 'AED'] as const;
 const provider = new FrankfurterProvider();
 
 const main = async (): Promise<void> => {

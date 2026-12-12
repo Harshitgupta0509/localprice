@@ -23,6 +23,8 @@ export function PricingRulesPage() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const path = `/organizations/${organization.id}/projects/${projectId}/pricing-rules`;
+  const config = projects.find((project) => project.id === projectId)?.pricingConfig as { strategy?: unknown } | null | undefined;
+  const strategyActive = Boolean(config?.strategy);
 
   useEffect(() => {
     if (!projectId) return;
@@ -44,15 +46,18 @@ export function PricingRulesPage() {
   };
 
   if (!projects.length) return <>
-    <PageHeader title="Pricing rules" description="Guardrails for localized prices." />
+    <PageHeader title="Limits for amount quotes" description="Guardrails for localized prices." />
     <Panel><EmptyState icon={SlidersHorizontal} title="Create a project first" action={<Link className="button primary" to="/app/projects">Create project</Link>}>Rules are set per project.</EmptyState></Panel>
   </>;
 
   return <>
-    <PageHeader title="Pricing rules" description="Guardrails for localized prices in this project. A value sent in an API request always wins over these defaults." />
+    <PageHeader title="Limits for amount quotes" description="Older, amount-based guardrails for projects that quote any amount instead of fixed plans. Rules saved here are final: an API request cannot loosen them." />
     <div className="toolbar">
       <label className="field inline">Project<select value={projectId} onChange={(event) => setSelection(event.target.value)}>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
     </div>
+    {strategyActive && <Notice tone="info" title="This project uses Plans & pricing" action={<Link className="button small" to="/app/pricing">Open Plans & pricing</Link>}>
+      Its saved India discount and protection rules price every quote, including amount quotes. The limits below are not used while a plan strategy is saved.
+    </Notice>}
     <div className="rules-layout">
       <Panel title="Defaults and limits">
         {!rules ? <Skeleton rows={5} /> : <form key={`${projectId}-${JSON.stringify(rules)}`} className="form" onSubmit={(event) => void save(event)}>
@@ -78,8 +83,8 @@ export function PricingRulesPage() {
       </Panel>
       <Panel title="Which value wins">
         <ol className="precedence">
-          <li><strong>The API request</strong><span>Constraints sent with a quote request</span></li>
-          <li><strong>This project</strong><span>The rules on this page</span></li>
+          <li><strong>Plans & pricing</strong><span>When saved, it prices every quote for this project</span></li>
+          <li><strong>This page</strong><span>Limits for amount quotes; a request cannot override them</span></li>
           <li><strong>LocalPrice defaults</strong><span>Built-in India pricing model</span></li>
         </ol>
         <p className="hint">Check a rule's effect in the <Link className="text-link" to="/app/playground">Playground</Link> before changing it for live traffic. FX-only quotes ignore these limits.</p>

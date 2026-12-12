@@ -1,8 +1,11 @@
+import * as pricingStrategy from '../services/pricing-strategy.service.js';
+import type { StrategyInput } from '../schemas/strategy.schema.js';
 import type { RequestHandler } from 'express';
 import type { PricingRulesInput } from '../schemas/dashboard.schema.js';
 import * as dashboardService from '../services/dashboard.service.js';
 import { getAnalytics } from '../services/analytics.service.js';
 import * as platformAdmin from '../services/platform-admin.service.js';
+import * as liveAccess from '../services/live-access.service.js';
 
 export const listOrganizations: RequestHandler = async (request, response) => {
   response.json({ data: await dashboardService.listOrganizations(request.dashboardAuth.userId) });
@@ -145,3 +148,51 @@ export const previewQuote: RequestHandler = async (request, response) => {
   response.json({ data: await dashboardService.previewQuote(request.dashboardOrganization.organizationId, request.params.projectId as string, request.body) });
 };
 export const platformFeedback: RequestHandler = async (_request, response) => { response.json({ data: await platformAdmin.listPlatformFeedback() }); };
+
+// v2 pricing strategy: one versioned strategy per project, plus the published, rate-locked price list.
+const projectId = (request: Parameters<RequestHandler>[0]) => request.params.projectId as string;
+export const getStrategy: RequestHandler = async (request, response) => {
+  response.json({ data: await pricingStrategy.getStrategyState(projectId(request)) });
+};
+export const previewStrategy: RequestHandler = async (request, response) => {
+  response.json({ data: await pricingStrategy.previewStrategy(projectId(request), request.body as StrategyInput) });
+};
+export const saveStrategy: RequestHandler = async (request, response) => {
+  const body = request.body as { strategy: StrategyInput; baseVersion: number };
+  response.json({ data: await pricingStrategy.saveStrategy(
+    request.dashboardOrganization.organizationId, projectId(request), body.strategy, body.baseVersion, request.dashboardAuth.userId,
+  ) });
+};
+export const rollbackStrategy: RequestHandler = async (request, response) => {
+  const body = request.body as { version: number; baseVersion: number };
+  response.json({ data: await pricingStrategy.rollbackStrategy(
+    request.dashboardOrganization.organizationId, projectId(request), body.version, body.baseVersion, request.dashboardAuth.userId,
+  ) });
+};
+export const publishPriceList: RequestHandler = async (request, response) => {
+  const body = request.body as { strategyVersion: number };
+  response.json({ data: await pricingStrategy.publishPriceList(
+    request.dashboardOrganization.organizationId, projectId(request), body.strategyVersion, request.dashboardAuth.userId,
+  ) });
+};
+export const priceListDrift: RequestHandler = async (request, response) => {
+  response.json({ data: await pricingStrategy.getPriceListDrift(projectId(request)) });
+};
+
+// Going LIVE, key restrictions and buyer-country protection.
+export const getLiveAccess: RequestHandler = async (request, response) => {
+  response.json({ data: await liveAccess.getLiveAccess(request.dashboardOrganization.organizationId, request.params.projectId as string) });
+};
+export const requestLiveAccess: RequestHandler = async (request, response) => {
+  response.json({ data: await liveAccess.requestLiveAccess(request.dashboardOrganization.organizationId, request.params.projectId as string, request.body, request.dashboardAuth.userId) });
+};
+export const updateProjectSecurity: RequestHandler = async (request, response) => {
+  response.json({ data: await dashboardService.updateProjectSecurity(request.dashboardOrganization.organizationId, request.params.projectId as string, request.body.requireBuyerCountry, request.dashboardAuth.userId) });
+};
+export const updateApiKeyRestrictions: RequestHandler = async (request, response) => {
+  response.json({ data: await dashboardService.updateApiKeyRestrictions(request.dashboardOrganization.organizationId, request.params.projectId as string, request.params.apiKeyId as string, request.body, request.dashboardAuth.userId) });
+};
+export const platformLiveRequests: RequestHandler = async (_request, response) => { response.json({ data: await liveAccess.listLiveRequests() }); };
+export const platformLiveDecision: RequestHandler = async (request, response) => {
+  response.json({ data: await liveAccess.decideLiveAccess(request.params.organizationId as string, request.params.projectId as string, request.body, platformOperator(request)) });
+};

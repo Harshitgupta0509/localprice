@@ -20,7 +20,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   };
   return <div className="auth">
     <section className="auth-story">
-      <a className="brand light" href="/"><span className="brand-mark">L</span>LocalPrice</a>
+      <a className="brand light" href="/"><span className="brand-mark">₹</span>LocalPrice</a>
       <div>
         <h1>Fair INR prices your checkout can trust.</h1>
         <p>Turn a global price into an India-ready one, then verify the exact amount on your server before you charge.</p>

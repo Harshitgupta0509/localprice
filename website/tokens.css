@@ -1,0 +1,91 @@
+/*
+  LocalPrice shared design tokens: the "bazaar ledger" identity.
+  Loaded by the landing page (website/index.html) and the docs (website/docs/index.html).
+  The dashboard (dashboard/src/styles.css) mirrors the same values in its own :root.
+  Warm paper, indigo ink, saffron and marigold, the toran garland, the jaali lattice,
+  Instrument Serif headlines, DM Sans body, DM Mono figures and the India skyline halftone.
+*/
+:root {
+  /* Palette (same names as website/styles.css) */
+  --paper: #faf5ec;
+  --paper-2: #f4ead8;
+  --card: #fffcf6;
+  --indigo: #1c1f4a;
+  --indigo-2: #2b2f6b;
+  --saffron: #ea7b1c;
+  --marigold: #f4b02f;
+  --sindoor: #c8392b;
+  --peacock: #0e7a78;
+  --leaf: #3d7a37;
+
+  /* Surfaces */
+  --bg: var(--paper);
+  --surface: var(--card);
+  --soft: #fbf3e5;
+  --topbar-bg: #faf5ecf0;
+  --code: #15173a;
+  --code-head: #1c1f4a;
+  --code-line: #2e3263;
+
+  /* Ink (kept dark for reading over the skyline) */
+  --ink: #1a1b30;
+  --navy: var(--indigo);
+  --muted: #3f4159;
+  --muted-2: #55576e;
+
+  /* Hairlines */
+  --line: #e7dbc6;
+  --line-strong: #d8c7aa;
+
+  /* Accents (legacy names kept so older rules still resolve) */
+  --blue: var(--indigo-2);
+  --violet: #7a3f8f;
+  --green: var(--peacock);
+  --rose: var(--sindoor);
+  --danger: var(--sindoor);
+  --india-gradient: linear-gradient(90deg, var(--saffron), var(--sindoor));
+
+  /* Type */
+  --font-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --font-head: 'DM Sans', system-ui, sans-serif;
+  --font-body: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+  --font-deva: 'Tiro Devanagari Hindi', serif;
+
+  /* Shape */
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 18px;
+  --topbar-h: 72px;
+
+  /* Patterns */
+  --jaali: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.09' stroke-width='1.2'%3E%3Ccircle cx='0' cy='0' r='22'/%3E%3Ccircle cx='44' cy='0' r='22'/%3E%3Ccircle cx='0' cy='44' r='22'/%3E%3Ccircle cx='44' cy='44' r='22'/%3E%3Ccircle cx='22' cy='22' r='22'/%3E%3C/g%3E%3C/svg%3E");
+  --toran: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='34' viewBox='0 0 56 34'%3E%3Cpath d='M0 3 Q14 8 28 3 T56 3' fill='none' stroke='%23a8572a' stroke-width='1.4'/%3E%3Cpath d='M14 5 C7 13 9 23 14 31 C19 23 21 13 14 5Z' fill='%233d7a37'/%3E%3Cpath d='M14 8 L14 27' stroke='%23295724' stroke-width='.8'/%3E%3Ccircle cx='42' cy='10' r='6.5' fill='%23f4b02f'/%3E%3Ccircle cx='42' cy='10' r='3.2' fill='%23ea7b1c'/%3E%3Ccircle cx='42' cy='21' r='4.2' fill='%23ea7b1c'/%3E%3C/svg%3E");
+
+  /* Signature India skyline halftone (WebP, transparent). PNG kept only as legacy fallback. */
+  --skyline: url('/docs/assets/ascii-india-skyline.webp');
+  --skyline-small: url('/docs/assets/ascii-india-skyline-900.webp');
+
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: var(--bg);
+}
+
+::selection { background: var(--marigold); color: var(--indigo); }
+:focus-visible { outline: 2px solid var(--saffron); outline-offset: 3px; }
+
+/* Shared brand mark: ₹ on a saffron to sindoor tile */
+.brand { display: flex; align-items: center; gap: 9px; text-decoration: none; white-space: nowrap; color: var(--indigo); font: 700 20px var(--font-body); letter-spacing: -.03em; }
+.brand > span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: #fff; background: linear-gradient(135deg, var(--saffron), var(--sindoor)); font: 700 16px/1 var(--font-body); }
+
+/* Shared pill buttons */
+.lp-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 1.5px solid var(--indigo); border-radius: 999px; background: var(--indigo); color: #fff; font: 600 14px var(--font-body); text-decoration: none; white-space: nowrap; cursor: pointer; transition: background .2s, transform .2s; }
+.lp-button:hover { background: var(--indigo-2); border-color: var(--indigo-2); transform: translateY(-1px); }
+.lp-button:active { transform: translateY(0); }
+.lp-button--small { min-height: 38px; padding: 0 16px; font-size: 13px; }
+.lp-button--ghost { background: transparent; color: var(--indigo); }
+.lp-button--ghost:hover { background: #1c1f4a0d; border-color: var(--indigo); }
+
+/* Mono bracket badge, e.g. [ INDIA MARKET ] */
+.lp-badge { display: inline-block; font: 500 11px/1.6 var(--font-mono); letter-spacing: .08em; color: var(--muted); }
+.lp-badge b { color: var(--saffron); font-weight: 500; }
